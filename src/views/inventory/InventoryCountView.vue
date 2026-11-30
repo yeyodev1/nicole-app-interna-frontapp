@@ -224,7 +224,7 @@ async function startNew() {
 
 // ───────────── Productos ─────────────
 const currentBlock = computed(() => catalog.value?.blocks.find(b => b.key === block.value))
-const categories = computed(() => currentBlock.value?.categories.map(c => c.name) || [])
+const categories = computed(() => currentBlock.value?.categories.filter(c => c.products.some(p => offered(p))).map(c => c.name) || [])
 const category = ref('')
 const productCode = ref('')
 const quantity = ref('')
@@ -235,8 +235,13 @@ watch([categories, block], () => {
   productCode.value = ''
 }, { immediate: true })
 
+// Lista maestra P1d: en Producto terminado no se ofrece lo desactivado en Ajustes (lo ya contado se sigue viendo y guardando).
+const inactiveCodes = computed(
+  () => new Set((catalog.value?.productMeta || []).filter(m => m.active === false).map(m => m.code.trim().toLowerCase())),
+)
+const offered = (p: { code: string }) => block.value !== 'pt' || !inactiveCodes.value.has(p.code.trim().toLowerCase())
 const productsInCategory = computed(
-  () => currentBlock.value?.categories.find(c => c.name === category.value)?.products || [],
+  () => (currentBlock.value?.categories.find(c => c.name === category.value)?.products || []).filter(offered),
 )
 watch(productCode, code => {
   const p = productsInCategory.value.find(x => x.code === code)

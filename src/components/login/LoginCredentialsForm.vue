@@ -18,7 +18,7 @@ const HOME_BY_ROLE: Record<string, string> = {
   RetailManager: '/pos/shipments',
   OPERATIONS_MANAGER: '/operations/report',
   SUPPLY_CHAIN_MANAGER: '/supply-chain/summary',
-  WAREHOUSE_RECEIVER: '/supply-chain/receptions',
+  WAREHOUSE_RECEIVER: '/bodega',
   superadmin: '/admin/dashboard',
 }
 

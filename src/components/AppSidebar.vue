@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
+import { useLogout } from '@/composables/useLogout'
+import BodegaTabBar from '@/views/Bodega/components/BodegaTabBar.vue'
 
-const router = useRouter()
+const logout = useLogout()
 const mobileOpen = ref(false)
 const userRole = ref<string | null>(null)
 const userName = ref('')
@@ -16,9 +17,7 @@ const requestLogout = () => {
 
 const confirmLogout = () => {
   showLogoutConfirm.value = false
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
+  logout()
 }
 
 onMounted(() => {
@@ -41,7 +40,8 @@ const isSalesManager = computed(() => {
 })
 const isSuperAdmin = computed(() => userRole.value?.toLowerCase() === 'superadmin')
 const isOperations = computed(() => userRole.value?.toUpperCase() === 'OPERATIONS_MANAGER')
-const isSales = computed(() => !isRetail.value && !isProduction.value && !isSupplyChain.value && !isSuperAdmin.value && !isOperations.value)
+const isWarehouseReceiver = computed(() => userRole.value?.toUpperCase() === 'WAREHOUSE_RECEIVER')
+const isSales = computed(() => !isRetail.value && !isProduction.value && !isSupplyChain.value && !isSuperAdmin.value && !isOperations.value && !isWarehouseReceiver.value)
 // Avisos de ventas (link del cliente, facturas): asesores, jefes de ventas y superadmin.
 const showNotifications = computed(() => !!userRole.value && (isSales.value || isSuperAdmin.value))
 
@@ -78,6 +78,9 @@ const closePanel = () => { mobileOpen.value = false }
     @confirm="confirmLogout"
   />
 
+  <!-- Menú inferior de bodega (solo celular) -->
+  <BodegaTabBar v-if="isWarehouseReceiver" />
+
   <!-- Sidebar panel -->
   <aside class="app-sidebar" :class="{ 'mobile-open': mobileOpen }">
     <!-- Brand -->
@@ -92,8 +95,31 @@ const closePanel = () => { mobileOpen.value = false }
     <!-- Nav links -->
     <nav class="sidebar-nav">
 
+      <!-- Bodega (bodega@nicole.com.ec) -->
+      <template v-if="isWarehouseReceiver">
+        <span class="nav-group-label">Bodega</span>
+        <router-link to="/bodega" exact-active-class="active" @click="closePanel">
+          <i class="fa-solid fa-chart-simple"></i> Este mes
+        </router-link>
+        <router-link to="/bodega/ingreso" active-class="active" class="nav-primary" @click="closePanel">
+          <i class="fa-solid fa-truck-ramp-box"></i> Nuevo ingreso
+        </router-link>
+        <router-link to="/bodega/fichas" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-file-invoice-dollar"></i> Fichas de ingreso
+        </router-link>
+        <router-link to="/bodega/enviar" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-dolly"></i> Enviar a producción
+        </router-link>
+        <router-link to="/bodega/inventario" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-boxes-stacked"></i> Inventario
+        </router-link>
+        <router-link to="/bodega/meses" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-box-archive"></i> Meses anteriores
+        </router-link>
+      </template>
+
       <!-- Retail -->
-      <template v-if="isRetail">
+      <template v-else-if="isRetail">
         <router-link to="/pos/shipments" active-class="active" @click="closePanel">
           <i class="fa-solid fa-store"></i> Gestión Sucursal
         </router-link>
@@ -195,6 +221,19 @@ const closePanel = () => { mobileOpen.value = false }
         </router-link>
         <router-link to="/supply-chain/invoices" active-class="active" @click="closePanel">
           <i class="fa-solid fa-file-invoice-dollar"></i> Facturas
+        </router-link>
+        <span class="nav-group-label">Bodega (supervisión)</span>
+        <router-link to="/bodega" exact-active-class="active" @click="closePanel">
+          <i class="fa-solid fa-chart-simple"></i> Este mes
+        </router-link>
+        <router-link to="/bodega/fichas" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-file-invoice"></i> Fichas de ingreso
+        </router-link>
+        <router-link to="/bodega/enviar" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-dolly"></i> Envíos a producción
+        </router-link>
+        <router-link to="/bodega/meses" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-box-archive"></i> Meses anteriores
         </router-link>
         <span class="nav-group-label">Configuración</span>
         <router-link to="/supply-chain/points" active-class="active" @click="closePanel">

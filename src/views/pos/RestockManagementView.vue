@@ -167,10 +167,12 @@ watch(branch, () => {
             v-model:branch="branch"
             :initial-product="editingProduct ? {
               id: editingProduct.contificoId,
+              contificoId: editingProduct.contificoId,
               nombre: editingProduct.productName,
               unidad: editingProduct.unit,
               isGeneral: editingProduct.isGeneral,
-              requiresMinimum: editingProduct.requiresMinimum
+              requiresMinimum: editingProduct.requiresMinimum,
+              category: editingProduct.category === 'Bodega' ? 'Bodega' : 'Producción'
             } as any : undefined"
             :initial-objectives="editingProduct?.objectives"
             @close="showModal = false"
