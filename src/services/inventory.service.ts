@@ -22,6 +22,27 @@ export interface InventoryCatalogBlock {
   categories: InventoryCatalogCategory[]
 }
 
+/** Revisar diferencias (lista maestra P1e). */
+export interface CatalogDifference {
+  key: string
+  name: string
+  code: string | null
+  /** falta = no está en la lista · sin-codigo = la isla no tiene código · desactivado = desactivado en la lista pero configurado en una isla */
+  kind: 'falta' | 'sin-codigo' | 'desactivado'
+  branches: string[]
+  sold: number
+  contificoInactive: boolean
+  markedBy?: string
+}
+export interface CatalogDifferences {
+  company: InventoryCompany
+  contificoOk: boolean
+  branches: string[]
+  matched: number
+  pending: CatalogDifference[]
+  marked: CatalogDifference[]
+}
+
 /** Lista maestra: activo / entero / rinde N porciones de otro producto de la lista. */
 export interface InventoryProductMeta {
   code: string
@@ -158,6 +179,18 @@ export interface InventoryMovementNote {
 class InventoryService extends APIBase {
   async getCatalog(company: InventoryCompany): Promise<InventoryCatalog> {
     const { data } = await this.get<any>(`inventory/catalog?company=${company}`)
+    return data.data
+  }
+
+  /** Revisar diferencias (solo lectura). */
+  async getCatalogDifferences(company: InventoryCompany): Promise<CatalogDifferences> {
+    const { data } = await this.get<any>(`inventory/catalog/differences?company=${company}`, undefined, { timeout: 60000 })
+    return data.data
+  }
+
+  /** Marca / desmarca "No se produce en planta". */
+  async markCatalogDifference(payload: { company: InventoryCompany; key: string; label: string; ignore: boolean }): Promise<CatalogDifferences> {
+    const { data } = await this.put<any>('inventory/catalog/differences/mark', payload)
     return data.data
   }
 

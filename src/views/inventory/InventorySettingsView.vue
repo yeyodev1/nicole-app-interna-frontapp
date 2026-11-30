@@ -7,6 +7,8 @@ import {
   type InventoryCompany,
   type InventoryProductBlock,
   type InventoryProductMeta,
+  type CatalogDifferences,
+  type CatalogDifference,
 } from '@/services/inventory.service'
 
 /**
@@ -285,6 +287,48 @@ onBeforeRouteLeave(() => {
   return true
 })
 
+// ---- Revisar diferencias (lista maestra P1e, solo lectura) ----
+const view = ref<'productos' | 'diferencias'>('productos')
+const diffs = ref<CatalogDifferences | null>(null)
+const diffsLoading = ref(false)
+const diffsError = ref('')
+const marking = ref('')
+async function loadDiffs() {
+  diffsLoading.value = true
+  diffsError.value = ''
+  try {
+    diffs.value = await inventoryService.getCatalogDifferences(company.value)
+  } catch (e: any) {
+    diffsError.value = e?.message || 'No se pudieron revisar las diferencias.'
+  } finally {
+    diffsLoading.value = false
+  }
+}
+async function mark(d: CatalogDifference, ignore: boolean) {
+  marking.value = d.key
+  try {
+    diffs.value = await inventoryService.markCatalogDifference({ company: company.value, key: d.key, label: d.name, ignore })
+  } catch (e: any) {
+    diffsError.value = e?.message || 'No se pudo guardar la marca.'
+  } finally {
+    marking.value = ''
+  }
+}
+function whyText(d: CatalogDifference) {
+  const parts: string[] = []
+  if (d.branches.length) parts.push(`Configurado en ${d.branches.join(' y ')}`)
+  if (d.sold) parts.push(`${d.sold} vendidos en 30 días`)
+  return parts.join(' · ')
+}
+function todo(d: CatalogDifference) {
+  if (d.kind === 'desactivado') return 'Está desactivado en tu lista pero la isla lo sigue pidiendo: actívalo o pide que lo quiten de la isla.'
+  if (d.kind === 'sin-codigo') return 'No tiene código de Contífico: si se produce y se vende, créalo en Contífico y agrégalo a la lista; si no, márcalo.'
+  if (d.contificoInactive) return 'En Contífico está inactivo: si ya no se hace, que la isla lo quite; si se volvió a hacer, reactívalo en Contífico.'
+  return 'Si se produce en la planta, agrégalo en su categoría con este código. Si no, márcalo.'
+}
+watch(view, v => { if (v === 'diferencias' && !diffs.value) loadDiffs() })
+watch(company, () => { diffs.value = null; if (view.value === 'diferencias') loadDiffs() })
+
 onMounted(load)
 </script>
 
@@ -314,6 +358,59 @@ onMounted(load)
       <p class="error">{{ loadError }}</p>
       <div><button class="btn" @click="load">Reintentar</button></div>
     </div>
+
+    <div v-if="catalog" class="seg">
+      <button :class="{ sel: view === 'productos' }" @click="view = 'productos'">Productos</button>
+      <button :class="{ sel: view === 'diferencias' }" @click="view = 'diferencias'">
+        Revisar diferencias<span v-if="diffs?.pending.length" class="dcount">{{ diffs.pending.length }}</span>
+      </button>
+    </div>
+
+    <section v-if="view === 'diferencias'" class="panel">
+      <h2>Revisar diferencias · Producto terminado</h2>
+      <p class="sub" style="margin: 0">
+        Productos que las islas tienen configurados como Producción (sin suministros) o que se vendieron en los últimos
+        30 días, y que no están en tu lista. Cada uno se decide una sola vez: si se produce en la planta, agrégalo en
+        <b>Productos</b> con su código; si no, márcalo como <b>No se produce en planta</b>. Esta pantalla no cambia nada
+        en las islas.
+      </p>
+      <div v-if="diffsLoading" class="muted">Revisando… puede tardar unos segundos.</div>
+      <p v-else-if="diffsError" class="error">{{ diffsError }} <button class="btn sm ghost" @click="loadDiffs">Reintentar</button></p>
+      <template v-else-if="diffs">
+        <p v-if="!diffs.contificoOk" class="error">Contífico no respondió: el cruce se hizo solo por nombre y puede faltar algo. Vuelve a revisar en unos minutos.</p>
+        <div class="dk">
+          <div class="dkp ok"><b>{{ diffs.matched }}</b><span>Productos de las islas que ya coinciden</span></div>
+          <div class="dkp warn"><b>{{ diffs.pending.length }}</b><span>Por decidir</span></div>
+          <div class="dkp"><b>{{ diffs.marked.length }}</b><span>Marcados "no se produce en planta"</span></div>
+        </div>
+        <p class="sub" style="margin: 0">Islas revisadas: {{ diffs.branches.join(', ') || 'ninguna' }}.</p>
+        <div v-if="!diffs.pending.length" class="okbox">✓ No hay diferencias por decidir.</div>
+        <div v-else class="tbl-wrap">
+          <table>
+            <thead><tr><th>Producto</th><th>Código</th><th>Por qué aparece</th><th>Qué hacer</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="d in diffs.pending" :key="d.key">
+                <td><b>{{ d.name }}</b></td>
+                <td>{{ d.code || '—' }}</td>
+                <td class="why">{{ whyText(d) }}<span v-if="d.contificoInactive" class="pill locked">Inactivo en Contífico</span></td>
+                <td class="why">{{ todo(d) }}</td>
+                <td><button v-if="d.kind !== 'desactivado'" class="btn sm ghost" :disabled="marking === d.key" @click="mark(d, true)">No se produce en planta</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <details v-if="diffs.marked.length">
+          <summary>Ver marcados como "no se produce en planta" ({{ diffs.marked.length }})</summary>
+          <ul class="marked">
+            <li v-for="d in diffs.marked" :key="d.key">
+              {{ d.name }} <span class="muted">{{ d.code || 'sin código' }}<template v-if="d.markedBy"> · lo marcó {{ d.markedBy }}</template></span>
+              <button class="btn sm ghost" :disabled="marking === d.key" @click="mark(d, false)">Volver a revisar</button>
+            </li>
+          </ul>
+        </details>
+        <div><button class="btn sm ghost" @click="loadDiffs">↻ Revisar de nuevo</button></div>
+      </template>
+    </section>
 
     <template v-else-if="catalog && block">
       <section class="panel">
@@ -573,7 +670,35 @@ onMounted(load)
   font-weight: 600;
   input { width: 18px; height: 18px; accent-color: #7c3aed; }
 }
+.dcount {
+  margin-left: 6px;
+  background: #b91c1c;
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  padding: 1px 7px;
+}
+.dk {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  .dkp {
+    border: 1px solid #e8ecf2;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    b { font-size: 1.5rem; font-weight: 800; }
+    span { font-size: 0.78rem; color: #64748b; font-weight: 600; }
+    &.ok b { color: #15803d; }
+    &.warn b { color: #b45309; }
+  }
+}
+.why { font-size: 0.85rem; color: #475569; max-width: 360px; }
+.okbox { color: #15803d; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 10px 12px; font-weight: 700; }
+.marked { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; }
 @media (max-width: 860px) {
+  .dk { grid-template-columns: 1fr; }
   .ajrow.pt { grid-template-columns: 1fr 1fr; }
   .ajrow.pt > .ord { grid-column: 1 / -1; flex-direction: row; }
   .ajrow.pt > .aj-in:not(.code) { grid-column: 1 / -1; }
