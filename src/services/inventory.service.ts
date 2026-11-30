@@ -194,6 +194,17 @@ class InventoryService extends APIBase {
     return data.data
   }
 
+  /** Buscador de Ajustes: productos de Contífico por nombre o código. `fresh` pregunta a Contífico en ese momento. */
+  async searchContificoProducts(
+    company: InventoryCompany,
+    q: string,
+    fresh = false,
+  ): Promise<Array<{ code: string; name: string; active: boolean; inList: boolean }>> {
+    const params = new URLSearchParams({ company, q, ...(fresh ? { fresh: '1' } : {}) })
+    const { data } = await this.get<any>(`inventory/contifico-products?${params}`, undefined, { timeout: 60000 })
+    return data.data?.products || []
+  }
+
   /** Guarda el catálogo general. `aviso` llega si Contífico no respondió y no se revisaron los códigos. */
   async saveCatalog(
     catalog: Pick<InventoryCatalog, 'company' | 'blocks' | 'units'> & {
