@@ -350,8 +350,8 @@ const startNote = computed(() => {
       </div>
 
       <p v-if="data.wholeCakes?.cakes" class="note">
-        Incluye {{ fmt(data.wholeCakes.cakes) }} {{ data.wholeCakes.cakes === 1 ? 'torta entera despachada' : 'tortas enteras despachadas' }},
-        restadas como {{ fmt(data.wholeCakes.portions) }} porciones de su sabor (10 por torta; Tarta queso KETO, 8).
+        Incluye {{ fmt(data.wholeCakes.cakes) }} {{ data.wholeCakes.cakes === 1 ? 'entero despachado' : 'enteros despachados' }} (tortas enteras o panettones),
+        restados como {{ fmt(data.wholeCakes.portions) }} porciones de su sabor según lo que rinde cada uno en Ajustes generales.
       </p>
       <p v-if="data.unmatched.lines" class="note">
         {{ data.unmatched.lines }} líneas despachadas ({{ fmt(data.unmatched.units) }} u.) no están en el catálogo de
