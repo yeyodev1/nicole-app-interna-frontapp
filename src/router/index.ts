@@ -18,7 +18,7 @@ const router = createRouter({
             if (user?.role === 'RetailManager') return { name: 'pos-shipments' }
             if (user?.role === 'OPERATIONS_MANAGER') return { name: 'operations-report' }
             if (user?.role === 'SUPPLY_CHAIN_MANAGER') return { name: 'providers-list' }
-            if (user?.role === 'WAREHOUSE_RECEIVER') return { name: 'supply-receptions' }
+            if (user?.role === 'WAREHOUSE_RECEIVER') return { name: 'bodega-mes' }
             if (user?.role === 'superadmin') return { name: 'superadmin-dashboard' }
             return { name: 'create-order' }
           } catch (e) {
@@ -217,6 +217,49 @@ const router = createRouter({
       name: 'supply-payables',
       component: () => import('../views/SupplyChain/PayablesView.vue'),
       meta: { requiresAuth: true, role: 'SUPPLY_CHAIN_MANAGER', title: 'Cuentas por Pagar' }
+    },
+    // ── Bodega (usuario bodega@nicole.com.ec, rol WAREHOUSE_RECEIVER) ──
+    {
+      path: '/bodega',
+      name: 'bodega-mes',
+      component: () => import('../views/Bodega/BodegaMesView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Bodega · Este mes' }
+    },
+    {
+      path: '/bodega/ingreso',
+      name: 'bodega-ingreso',
+      component: () => import('../views/Bodega/BodegaIngresoView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Nuevo ingreso' }
+    },
+    {
+      path: '/bodega/fichas',
+      name: 'bodega-fichas',
+      component: () => import('../views/Bodega/BodegaFichasView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Fichas de ingreso' }
+    },
+    {
+      path: '/bodega/enviar',
+      name: 'bodega-envio',
+      component: () => import('../views/Bodega/BodegaEnvioView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Enviar a producción' }
+    },
+    {
+      path: '/bodega/inventario',
+      name: 'bodega-inventario',
+      component: () => import('../views/Bodega/BodegaInventarioView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Inventario de bodega' }
+    },
+    {
+      path: '/bodega/meses',
+      name: 'bodega-meses',
+      component: () => import('../views/Bodega/BodegaMesesView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Meses anteriores' }
+    },
+    {
+      path: '/bodega/mas',
+      name: 'bodega-mas',
+      component: () => import('../views/Bodega/BodegaMasView.vue'),
+      meta: { requiresAuth: true, role: 'WAREHOUSE_RECEIVER', title: 'Bodega' }
     },
     {
       path: '/supply-chain/receptions',
@@ -427,7 +470,7 @@ router.beforeEach((to, from, next) => {
     else if (role === 'RetailManager') next({ name: 'pos-shipments' })
     else if (role === 'OPERATIONS_MANAGER') next({ name: 'operations-report' })
     else if (role === 'SUPPLY_CHAIN_MANAGER') next({ name: 'providers-list' })
-    else if (role === 'WAREHOUSE_RECEIVER') next({ name: 'supply-receptions' })
+    else if (role === 'WAREHOUSE_RECEIVER') next({ name: 'bodega-mes' })
     else if (role === 'superadmin') next({ name: 'superadmin-dashboard' })
     else next({ name: 'create-order' })
     return
@@ -494,8 +537,15 @@ router.beforeEach((to, from, next) => {
     }
 
     // Warehouse Receiver guard — solo recepciones y requerimientos
-    if (role === 'WAREHOUSE_RECEIVER' && !['/supply-chain/receptions', '/supply-chain/requisitions'].includes(to.path)) {
-      next({ name: 'supply-receptions' })
+    // La interfaz /bodega es solo del usuario de bodega.
+    if (to.path.startsWith('/bodega') && role !== 'WAREHOUSE_RECEIVER') {
+      next('/')
+      return
+    }
+
+    // Bodega (bodega@nicole.com.ec): solo su interfaz /bodega. Requerimientos y Recepción salen de su menú (Operaciones, 30/11/2026).
+    if (role === 'WAREHOUSE_RECEIVER' && !to.path.startsWith('/bodega')) {
+      next({ name: 'bodega-mes' })
       return
     }
   }
