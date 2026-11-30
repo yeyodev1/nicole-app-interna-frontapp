@@ -1,18 +1,14 @@
 <script setup lang="ts">
+import { useLogout } from '@/composables/useLogout'
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import ProductSearchPanel from './ProductSearchPanel.vue'
 import RequisitionService from '@/services/requisition.service'
 
-const router = useRouter()
 const isPanelOpen = ref(false)
 const pendingRequisitions = ref(0)
 
-const handleLogout = () => {
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
-}
+const logout = useLogout()
+const handleLogout = () => logout()
 
 onMounted(async () => {
   try {

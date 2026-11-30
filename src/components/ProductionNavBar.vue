@@ -1,13 +1,8 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useLogout } from '@/composables/useLogout'
 
-const router = useRouter()
-
-const handleLogout = () => {
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
-}
+const logout = useLogout()
+const handleLogout = () => logout()
 </script>
 
 <template>
