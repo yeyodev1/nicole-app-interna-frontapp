@@ -22,12 +22,22 @@ export interface InventoryCatalogBlock {
   categories: InventoryCatalogCategory[]
 }
 
+/** Lista maestra: activo / entero / rinde N porciones de otro producto de la lista. */
+export interface InventoryProductMeta {
+  code: string
+  active: boolean
+  whole: boolean
+  yield: { portions: number; portionCode: string } | null
+}
+
 export interface InventoryCatalog {
   company: InventoryCompany
   units: string[]
   blocks: InventoryCatalogBlock[]
   updatedBy?: string
   updatedAt?: string | null
+  /** Ficha aparte por código de Producto terminado (lista maestra P1a). Sin ficha = activo y no entero. */
+  productMeta?: InventoryProductMeta[]
 }
 
 export interface InventoryCountItem {
@@ -153,7 +163,11 @@ class InventoryService extends APIBase {
 
   /** Guarda el catálogo general. `aviso` llega si Contífico no respondió y no se revisaron los códigos. */
   async saveCatalog(
-    catalog: Pick<InventoryCatalog, 'company' | 'blocks' | 'units'>,
+    catalog: Pick<InventoryCatalog, 'company' | 'blocks' | 'units'> & {
+      productMeta?: InventoryProductMeta[]
+      /** Versión con la que se empezó a editar: si otra persona guardó después, el servidor responde 409. */
+      baseUpdatedAt?: string | null
+    },
   ): Promise<{ catalog: InventoryCatalog; aviso: string | null }> {
     const { data } = await this.put<any>('inventory/catalog', catalog)
     const { aviso = null, ...saved } = data.data || {}

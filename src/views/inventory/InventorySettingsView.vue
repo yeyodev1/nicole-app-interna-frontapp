@@ -6,6 +6,7 @@ import {
   type InventoryCatalog,
   type InventoryCompany,
   type InventoryProductBlock,
+  type InventoryProductMeta,
 } from '@/services/inventory.service'
 
 /**
@@ -13,6 +14,13 @@ import {
  * "Producto terminado" es la lista de la toma de inventario y también la del Ingreso de producción
  * (tablet); sus códigos deben existir en Contífico (el servidor lo revisa al guardar).
  * Los cambios se guardan con "Guardar cambios". Lo que ya se contó o se ingresó no cambia.
+ *
+ * Lista maestra P1c (Operaciones, 30/11/2026), solo en Producto terminado:
+ * - ▲▼ ordenan categorías y productos (el orden de la lista es el que verán las demás pantallas).
+ * - Activo / Desactivado: un producto desactivado deja de ofrecerse, pero no se borra.
+ * - "Es entero" (torta entera, panettone…) con "rinde N porciones de" otro producto de la lista.
+ * - El código de un producto ya guardado no se edita; uno nuevo pide su código de Contífico.
+ * - No se guarda solo al salir: si hay cambios sin guardar, se pregunta.
  */
 
 const BLOCK_KEYS: InventoryProductBlock[] = ['pt', 'pp', 'mp']
@@ -31,8 +39,36 @@ const saveError = ref('')
 const newCategory = ref('')
 const newUnit = ref('')
 const newProduct = ref<Record<number, string>>({})
+const newCode = ref<Record<number, string>>({})
 
-const dirty = computed(() => !!catalog.value && JSON.stringify(catalog.value) !== original.value)
+// Fichas aparte de Producto terminado (activo, entero, rendimiento), por código en minúsculas.
+type Meta = { active: boolean; whole: boolean; portions: number | null; portionCode: string }
+const meta = ref<Record<string, Meta>>({})
+const savedCodes = ref<Set<string>>(new Set()) // códigos ya guardados: no se editan
+const showAllWhole = ref(false)
+const ck = (code: string) => code.trim().toLowerCase()
+const metaOf = (code: string): Meta =>
+  meta.value[ck(code)] || (meta.value[ck(code)] = { active: true, whole: false, portions: null, portionCode: '' })
+const isActive = (code: string) => meta.value[ck(code)]?.active !== false
+const isWhole = (code: string) => !!meta.value[ck(code)]?.whole
+/** Sugerido para tortas enteras (código CAKE-) y panettones enteros; Ricardo puede marcar otros. */
+const suggestedWhole = (p: { code: string; name: string }) => /^cake-/i.test(p.code) || /^panettone/i.test(p.name.trim())
+const showWholeBox = (p: { code: string; name: string }) => showAllWhole.value || suggestedWhole(p) || isWhole(p.code)
+
+function snapshot() {
+  return JSON.stringify({ catalog: catalog.value, meta: meta.value })
+}
+function setLoaded(c: InventoryCatalog) {
+  catalog.value = c
+  const m: Record<string, Meta> = {}
+  for (const x of c.productMeta || [])
+    m[ck(x.code)] = { active: x.active !== false, whole: !!x.whole, portions: x.yield?.portions ?? null, portionCode: x.yield?.portionCode ?? '' }
+  meta.value = m
+  savedCodes.value = new Set(c.blocks.flatMap(b => b.categories.flatMap(cat => cat.products.map(p => ck(p.code)))))
+  original.value = snapshot()
+}
+
+const dirty = computed(() => !!catalog.value && snapshot() !== original.value)
 const block = computed(() => catalog.value?.blocks.find(b => b.key === blockKey.value))
 
 async function load() {
@@ -40,8 +76,7 @@ async function load() {
   loadError.value = ''
   saveMsg.value = ''
   try {
-    catalog.value = await inventoryService.getCatalog(company.value)
-    original.value = JSON.stringify(catalog.value)
+    setLoaded(await inventoryService.getCatalog(company.value))
   } catch (e: any) {
     loadError.value = e?.message || 'No se pudieron cargar los ajustes.'
   } finally {
@@ -114,14 +149,76 @@ function removeCategory(ci: number) {
 function addProduct(ci: number) {
   const name = (newProduct.value[ci] || '').trim()
   if (!name) return
-  block.value!.categories[ci]!.products.push({ code: nextCode(), name, unit: DEFAULT_UNIT[blockKey.value] })
+  // Producto terminado: el código es el de Contífico (el servidor lo revisa al guardar). Nada de PT-00N.
+  const code = blockKey.value === 'pt' ? (newCode.value[ci] || '').trim() : nextCode()
+  if (!code) {
+    saveError.value = `Escribe el código de Contífico de "${name}".`
+    return
+  }
+  const taken = catalog.value!.blocks.some(b => b.categories.some(c => c.products.some(p => ck(p.code) === ck(code))))
+  if (taken) {
+    saveError.value = `El código ${code} ya está en la lista.`
+    return
+  }
+  block.value!.categories[ci]!.products.push({ code, name, unit: DEFAULT_UNIT[blockKey.value] })
   newProduct.value[ci] = ''
+  newCode.value[ci] = ''
+  saveError.value = ''
+}
+
+function move<T>(list: T[], i: number, d: -1 | 1) {
+  const j = i + d
+  if (j < 0 || j >= list.length) return
+  ;[list[i], list[j]] = [list[j]!, list[i]!]
+}
+
+function toggleActive(code: string) {
+  const m = metaOf(code)
+  m.active = !m.active
+}
+
+function setWhole(code: string, on: boolean) {
+  const m = metaOf(code)
+  m.whole = on
+  if (!on) {
+    m.portions = null
+    m.portionCode = ''
+  }
+}
+
+/** Productos que pueden ser "la porción": activos, de Producto terminado, que no sean enteros ni el mismo. */
+function portionOptions(code: string) {
+  const pt = catalog.value?.blocks.find(b => b.key === 'pt')
+  return (pt?.categories || [])
+    .map(c => ({ name: c.name, products: c.products.filter(p => ck(p.code) !== ck(code) && isActive(p.code) && !isWhole(p.code)) }))
+    .filter(c => c.products.length)
+}
+
+function metaPayload(): InventoryProductMeta[] {
+  const pt = catalog.value?.blocks.find(b => b.key === 'pt')
+  const out: InventoryProductMeta[] = []
+  for (const c of pt?.categories || [])
+    for (const p of c.products) {
+      const m = meta.value[ck(p.code)]
+      if (!m || (m.active && !m.whole)) continue
+      out.push({
+        code: p.code,
+        active: m.active,
+        whole: m.whole,
+        yield: m.whole && m.portions && m.portionCode ? { portions: Number(m.portions), portionCode: m.portionCode } : null,
+      })
+    }
+  return out
 }
 
 function renameProduct(ci: number, pi: number, field: 'name' | 'code', ev: Event) {
   const input = ev.target as HTMLInputElement
   const v = input.value.trim()
   const p = block.value!.categories[ci]!.products[pi]!
+  if (field === 'code' && savedCodes.value.has(ck(p.code))) {
+    input.value = p.code // un código ya guardado no se cambia
+    return
+  }
   if (!v) {
     input.value = p[field]
     return
@@ -155,13 +252,25 @@ async function save() {
   saveError.value = ''
   saveMsg.value = ''
   try {
+    // Un entero marcado sin rendimiento completo no se puede guardar a medias.
+    const pt = catalog.value.blocks.find(b => b.key === 'pt')
+    for (const c of pt?.categories || [])
+      for (const p of c.products) {
+        const m = meta.value[ck(p.code)]
+        if (m?.whole && (!m.portions || !m.portionCode)) {
+          saveError.value = `Completa el rendimiento de "${p.name}" (cuántas porciones y de qué producto) o desmarca "Es entero".`
+          saving.value = false
+          return
+        }
+      }
     const { catalog: saved, aviso } = await inventoryService.saveCatalog({
       company: company.value,
       blocks: catalog.value.blocks,
       units: catalog.value.units,
+      productMeta: metaPayload(),
+      baseUpdatedAt: catalog.value.updatedAt ?? null,
     })
-    catalog.value = saved
-    original.value = JSON.stringify(catalog.value)
+    setLoaded(saved)
     saveMsg.value = aviso ? `✓ Cambios guardados. ${aviso}` : '✓ Cambios guardados'
   } catch (e: any) {
     saveError.value = e?.message || 'No se pudieron guardar los cambios.'
@@ -170,8 +279,10 @@ async function save() {
   }
 }
 
+// Ya no se guarda solo al salir (el último en guardar pisaba al otro): se pregunta.
 onBeforeRouteLeave(() => {
-  if (dirty.value && !saving.value) save()
+  if (dirty.value && !saving.value) return window.confirm('Tienes cambios sin guardar en Ajustes generales. ¿Salir sin guardar?')
+  return true
 })
 
 onMounted(load)
@@ -222,12 +333,23 @@ onMounted(load)
           Esta lista es la del Ingreso de producción y la de la toma de inventario. Crea primero el producto en
           Contífico y copia aquí su código tal cual: al guardar se revisa que exista en Contífico.
         </p>
+        <div v-if="blockKey === 'pt'" class="aj-help">
+          <b>▲ ▼</b> ordenan categorías y productos. <b>Activo / Desactivado</b>: un producto desactivado no se
+          borra; deja de ofrecerse para producir y contar. Un producto que ya tiene fichas o tomas no se puede
+          borrar ni cambiar de código. <b>Es entero</b> (tortas enteras y panettones): indica cuántas porciones rinde
+          y de qué producto de la lista.
+          <label class="aj-all"><input v-model="showAllWhole" type="checkbox" /> Mostrar "Es entero" en todos los productos</label>
+        </div>
 
         <div class="field">
           <span class="lab">Categorías y productos · nombre, código y unidad</span>
           <div class="ajcats">
             <div v-for="(c, ci) in block.categories" :key="`${blockKey}-${ci}`" class="ajcat">
               <div class="ajcat-h">
+                <span class="ord">
+                  <button :disabled="ci === 0" :aria-label="`Subir categoría ${c.name}`" @click="move(block.categories, ci, -1)">▲</button>
+                  <button :disabled="ci === block.categories.length - 1" :aria-label="`Bajar categoría ${c.name}`" @click="move(block.categories, ci, 1)">▼</button>
+                </span>
                 <input
                   :id="`aj-cat-${blockKey}-${ci}`"
                   class="aj-in strong"
@@ -245,21 +367,80 @@ onMounted(load)
                   @click="removeCategory(ci)"
                 >✕</button>
               </div>
-              <div v-for="(p, pi) in c.products" :key="`${p.code}-${pi}`" class="ajrow">
+              <div v-for="(p, pi) in c.products" :key="`${p.code}-${pi}`" class="ajrow" :class="{ pt: blockKey === 'pt', off: blockKey === 'pt' && !isActive(p.code) }">
+                <span v-if="blockKey === 'pt'" class="ord">
+                  <button :disabled="pi === 0" :aria-label="`Subir ${p.name}`" @click="move(c.products, pi, -1)">▲</button>
+                  <button :disabled="pi === c.products.length - 1" :aria-label="`Bajar ${p.name}`" @click="move(c.products, pi, 1)">▼</button>
+                </span>
                 <input :id="`aj-pn-${blockKey}-${ci}-${pi}`" class="aj-in" :value="p.name" maxlength="80" aria-label="Nombre del producto" @change="renameProduct(ci, pi, 'name', $event)" />
-                <input :id="`aj-pc-${blockKey}-${ci}-${pi}`" class="aj-in code" :value="p.code" maxlength="30" aria-label="Código" @change="renameProduct(ci, pi, 'code', $event)" />
+                <input
+                  :id="`aj-pc-${blockKey}-${ci}-${pi}`"
+                  class="aj-in code"
+                  :value="p.code"
+                  maxlength="30"
+                  aria-label="Código"
+                  :readonly="savedCodes.has(ck(p.code))"
+                  :title="savedCodes.has(ck(p.code)) ? 'El código de un producto guardado no se cambia' : ''"
+                  @change="renameProduct(ci, pi, 'code', $event)"
+                />
                 <select :id="`aj-pu-${blockKey}-${ci}-${pi}`" v-model="p.unit" aria-label="Unidad">
                   <option v-for="u in catalog.units" :key="u" :value="u">{{ u }}</option>
                 </select>
+                <button
+                  v-if="blockKey === 'pt'"
+                  class="tog"
+                  :class="{ offb: !isActive(p.code) }"
+                  :aria-pressed="isActive(p.code)"
+                  @click="toggleActive(p.code)"
+                >{{ isActive(p.code) ? '● Activo' : '○ Desactivado' }}</button>
                 <button class="rm" :aria-label="`Borrar ${p.name}`" @click="removeProduct(ci, pi)">✕</button>
+                <template v-if="blockKey === 'pt' && isActive(p.code) && showWholeBox(p)">
+                  <label class="whole">
+                    <input type="checkbox" :checked="isWhole(p.code)" @change="setWhole(p.code, ($event.target as HTMLInputElement).checked)" />
+                    Es entero: tiene rendimiento en porciones
+                  </label>
+                  <div v-if="isWhole(p.code)" class="rinde" :class="{ pend: !metaOf(p.code).portions || !metaOf(p.code).portionCode }">
+                    <span>1 {{ p.name }} rinde</span>
+                    <input
+                      v-model.number="metaOf(p.code).portions"
+                      type="number"
+                      min="1"
+                      max="500"
+                      step="1"
+                      inputmode="numeric"
+                      :aria-label="`Porciones que rinde ${p.name}`"
+                    />
+                    <span>porciones de</span>
+                    <select v-model="metaOf(p.code).portionCode" :aria-label="`Producto porción de ${p.name}`">
+                      <option value="">Elige la porción…</option>
+                      <optgroup v-for="g in portionOptions(p.code)" :key="g.name" :label="g.name">
+                        <option v-for="o in g.products" :key="o.code" :value="o.code">{{ o.name }} · {{ o.code }}</option>
+                      </optgroup>
+                    </select>
+                  </div>
+                  <p v-if="isWhole(p.code)" class="rhelp">
+                    Solo aparecen productos activos que ya están en esta lista. Si la porción no aparece, agrégala primero
+                    en su categoría con su código de Contífico.
+                  </p>
+                </template>
               </div>
-              <div class="ajrow new">
+              <div class="ajrow new" :class="{ withcode: blockKey === 'pt' }">
                 <input
                   :id="`aj-np-${blockKey}-${ci}`"
                   v-model="newProduct[ci]"
                   class="aj-in"
                   maxlength="80"
                   :placeholder="`Nuevo producto en ${c.name}…`"
+                  @keydown.enter="addProduct(ci)"
+                />
+                <input
+                  v-if="blockKey === 'pt'"
+                  :id="`aj-nc-${blockKey}-${ci}`"
+                  v-model="newCode[ci]"
+                  class="aj-in code"
+                  maxlength="30"
+                  placeholder="Código Contífico"
+                  aria-label="Código de Contífico del nuevo producto"
                   @keydown.enter="addProduct(ci)"
                 />
                 <button class="btn sm" @click="addProduct(ci)">＋ Agregar producto</button>
@@ -304,4 +485,100 @@ onMounted(load)
 
 <style lang="scss" scoped>
 @use './inventory.scss';
+
+.ord {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  button {
+    width: 26px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid #e8ecf2;
+    border-radius: 6px;
+    background: #fff;
+    color: #64748b;
+    font-size: 0.6rem;
+    line-height: 1;
+    cursor: pointer;
+    &:disabled { opacity: 0.35; cursor: default; }
+  }
+}
+.ajrow.pt {
+  grid-template-columns: 28px 1fr 130px 110px 120px 42px;
+}
+.ajrow.off .aj-in { color: #94a3b8; text-decoration: line-through; }
+.ajrow.new.withcode { grid-template-columns: 1fr 150px auto; }
+.aj-in.code[readonly] { background: #f8fafc; cursor: not-allowed; }
+.tog {
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #a7f3d0;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  &.offb { border-color: #cbd5e1; background: #f1f5f9; color: #475569; }
+}
+.whole {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+  input { width: 18px; height: 18px; accent-color: #7c3aed; }
+}
+.rinde {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  color: #4c1d95;
+  background: #f5f3ff;
+  border: 1px dashed #ddd6fe;
+  border-radius: 10px;
+  padding: 6px 10px;
+  input { width: 70px; height: 36px; text-align: center; }
+  select { height: 36px; max-width: 100%; min-width: 0; }
+  &.pend { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+}
+.rhelp {
+  grid-column: 2 / -1;
+  margin: -2px 0 0;
+  font-size: 0.76rem;
+  color: #64748b;
+}
+.aj-help {
+  font-size: 0.88rem;
+  color: #4c1d95;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.aj-all {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #334155;
+  font-weight: 600;
+  input { width: 18px; height: 18px; accent-color: #7c3aed; }
+}
+@media (max-width: 860px) {
+  .ajrow.pt { grid-template-columns: 1fr 1fr; }
+  .ajrow.pt > .ord { grid-column: 1 / -1; flex-direction: row; }
+  .ajrow.pt > .aj-in:not(.code) { grid-column: 1 / -1; }
+  .ajrow.pt > .whole, .ajrow.pt > .rinde, .ajrow.pt > .rhelp { grid-column: 1 / -1; }
+  .ajrow.new.withcode { grid-template-columns: 1fr 1fr; }
+  .ajrow.new.withcode > .btn { grid-column: 1 / -1; }
+}
 </style>
