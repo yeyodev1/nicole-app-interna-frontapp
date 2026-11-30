@@ -41,6 +41,43 @@ const newUnit = ref('')
 const newProduct = ref<Record<number, string>>({})
 const newCode = ref<Record<number, string>>({})
 
+// Buscador de Contífico para agregar en Producto terminado: se elige el producto en vez de copiar el código.
+type Found = { code: string; name: string; active: boolean; inList: boolean }
+const finder = ref<{ ci: number; q: string; results: Found[]; loading: boolean; fresh: boolean; error: string; manual: boolean } | null>(null)
+let finderTimer: ReturnType<typeof setTimeout> | undefined
+function openFinder(ci: number) {
+  if (finder.value?.ci !== ci) finder.value = { ci, q: '', results: [], loading: false, fresh: false, error: '', manual: false }
+}
+async function runSearch(fresh = false) {
+  const f = finder.value
+  if (!f) return
+  const q = f.q.trim()
+  if (q.length < 2) {
+    f.results = []
+    return
+  }
+  f.loading = true
+  f.error = ''
+  try {
+    f.results = await inventoryService.searchContificoProducts(company.value, q, fresh)
+    f.fresh = fresh
+  } catch (e: any) {
+    f.error = e?.message || 'No se pudo buscar en Contífico.'
+  } finally {
+    f.loading = false
+  }
+}
+function onFinderInput() {
+  clearTimeout(finderTimer)
+  finderTimer = setTimeout(() => runSearch(false), 350)
+}
+function pick(ci: number, r: Found) {
+  newProduct.value[ci] = r.name
+  newCode.value[ci] = r.code
+  finder.value = null
+  addProduct(ci)
+}
+
 // Fichas aparte de Producto terminado (activo, entero, rendimiento), por código en minúsculas.
 type Meta = { active: boolean; whole: boolean; portions: number | null; portionCode: string }
 const meta = ref<Record<string, Meta>>({})
@@ -424,7 +461,41 @@ onMounted(load)
                   </p>
                 </template>
               </div>
-              <div class="ajrow new" :class="{ withcode: blockKey === 'pt' }">
+              <div v-if="blockKey === 'pt' && !(finder?.ci === ci && finder.manual)" class="finder">
+                <input
+                  :id="`aj-find-${ci}`"
+                  class="aj-in"
+                  maxlength="80"
+                  :placeholder="`Agregar a ${c.name}: busca en Contífico por nombre o código…`"
+                  :value="finder?.ci === ci ? finder.q : ''"
+                  autocomplete="off"
+                  @focus="openFinder(ci)"
+                  @input="openFinder(ci); finder!.q = ($event.target as HTMLInputElement).value; onFinderInput()"
+                />
+                <div v-if="finder?.ci === ci && finder.q.trim().length >= 2" class="finder-res">
+                  <div v-if="finder.loading" class="fr-msg">Buscando en Contífico…</div>
+                  <div v-else-if="finder.error" class="fr-msg err">{{ finder.error }}</div>
+                  <template v-else>
+                    <button
+                      v-for="r in finder.results"
+                      :key="r.code"
+                      class="fr-item"
+                      :disabled="r.inList"
+                      @click="pick(ci, r)"
+                    >
+                      <span><b>{{ r.name }}</b> · {{ r.code }}</span>
+                      <span v-if="r.inList" class="pill locked">Ya está en la lista</span>
+                      <span v-else-if="!r.active" class="pill">Inactivo en Contífico</span>
+                    </button>
+                    <div v-if="!finder.results.length" class="fr-msg">No aparece en la copia del catálogo de Contífico.</div>
+                    <div class="fr-foot">
+                      <button class="btn sm ghost" @click="runSearch(true)">¿No aparece? Buscar en Contífico ahora</button>
+                      <button class="btn sm ghost" @click="finder!.manual = true">Escribir el código a mano</button>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              <div v-else class="ajrow new" :class="{ withcode: blockKey === 'pt' }">
                 <input
                   :id="`aj-np-${blockKey}-${ci}`"
                   v-model="newProduct[ci]"
@@ -553,6 +624,38 @@ onMounted(load)
   margin: -2px 0 0;
   font-size: 0.76rem;
   color: #64748b;
+}
+.finder {
+  padding: 8px 12px;
+  background: #fbf9ff;
+  .finder-res {
+    margin-top: 6px;
+    border: 1px solid #e8ecf2;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 28px -14px rgba(15, 23, 42, 0.3);
+    overflow: hidden;
+  }
+  .fr-item {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 12px;
+    border: 0;
+    border-top: 1px solid #f1f5f9;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    &:first-child { border-top: 0; }
+    &:hover:not(:disabled) { background: #f5f3ff; }
+    &:disabled { cursor: default; opacity: 0.6; }
+  }
+  .fr-msg { padding: 10px 12px; color: #64748b; font-size: 0.88rem; }
+  .fr-msg.err { color: #b91c1c; }
+  .fr-foot { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid #f1f5f9; background: #f8fafc; }
 }
 .aj-help {
   font-size: 0.88rem;
