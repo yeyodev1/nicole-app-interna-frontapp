@@ -1,24 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { getUserInfo, useLogout } from '@/composables/useLogout'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import './bodega.css'
 
 /** "Más" del menú inferior en el celular: inventario, meses anteriores y cerrar sesión. */
-const router = useRouter()
-const user = (() => {
-  try {
-    return JSON.parse(localStorage.getItem('user_info') || '{}')
-  } catch {
-    return {}
-  }
-})()
+const user = getUserInfo<{ name?: string; email?: string }>() || {}
 const confirmOut = ref(false)
+const doLogout = useLogout()
 function logout() {
   confirmOut.value = false
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
+  doLogout()
 }
 </script>
 

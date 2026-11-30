@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import bodegaService, { type MonthSummary } from '@/services/bodega.service'
 import { useToast } from '@/composables/useToast'
@@ -22,12 +22,28 @@ onMounted(async () => {
     loading.value = false
   }
 })
-const selected = computed(() => months.value.find((m) => m.month === route.query.mes) || null)
+// La lista trae solo totales por mes; el detalle por producto se pide al abrir el mes (revisión de Diego).
+const selected = ref<MonthSummary | null>(null)
+const loadingMonth = ref(false)
+async function openMonth(mes: unknown) {
+  selected.value = null
+  if (typeof mes !== 'string' || !/^\d{4}-\d{2}$/.test(mes)) return
+  loadingMonth.value = true
+  try {
+    selected.value = await bodegaService.summary(mes)
+  } catch (e) {
+    error(errMsg(e, 'No se pudo cargar el mes.'))
+  } finally {
+    loadingMonth.value = false
+  }
+}
+watch(() => route.query.mes, openMonth, { immediate: true })
 </script>
 
 <template>
   <div class="bd-page">
-    <template v-if="selected">
+    <div v-if="loadingMonth" class="bd-loading">Cargando el mes…</div>
+    <template v-else-if="selected">
       <div><button class="bd-link" @click="router.push('/bodega/meses')"><i class="fa-solid fa-arrow-left"></i> Meses anteriores</button></div>
       <div class="bd-head">
         <div><h1><i class="fa-solid fa-box-archive"></i>{{ monthName(selected.month) }}</h1><p>Mes cerrado. Queda para consulta; no se puede editar.</p></div>

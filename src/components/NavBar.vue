@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import { useLogout } from '@/composables/useLogout'
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 
-const router = useRouter()
 const isMenuOpen = ref(false)
 const userRole = ref<string | null>(null)
 const userName = ref('')
@@ -15,11 +14,8 @@ const closeMenu = () => {
   isMenuOpen.value = false
 }
 
-const logout = () => {
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
-}
+const doLogout = useLogout()
+const logout = () => doLogout()
 
 onMounted(() => {
   const userInfoStr = localStorage.getItem('user_info')

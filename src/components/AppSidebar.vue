@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import NotificationBell from '@/components/NotificationBell.vue'
+import { useLogout } from '@/composables/useLogout'
 import BodegaTabBar from '@/views/Bodega/components/BodegaTabBar.vue'
 
-const router = useRouter()
+const logout = useLogout()
 const mobileOpen = ref(false)
 const userRole = ref<string | null>(null)
 const userName = ref('')
@@ -17,9 +17,7 @@ const requestLogout = () => {
 
 const confirmLogout = () => {
   showLogoutConfirm.value = false
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  router.push('/login')
+  logout()
 }
 
 onMounted(() => {
@@ -223,6 +221,19 @@ const closePanel = () => { mobileOpen.value = false }
         </router-link>
         <router-link to="/supply-chain/invoices" active-class="active" @click="closePanel">
           <i class="fa-solid fa-file-invoice-dollar"></i> Facturas
+        </router-link>
+        <span class="nav-group-label">Bodega (supervisión)</span>
+        <router-link to="/bodega" exact-active-class="active" @click="closePanel">
+          <i class="fa-solid fa-chart-simple"></i> Este mes
+        </router-link>
+        <router-link to="/bodega/fichas" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-file-invoice"></i> Fichas de ingreso
+        </router-link>
+        <router-link to="/bodega/enviar" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-dolly"></i> Envíos a producción
+        </router-link>
+        <router-link to="/bodega/meses" active-class="active" @click="closePanel">
+          <i class="fa-solid fa-box-archive"></i> Meses anteriores
         </router-link>
         <span class="nav-group-label">Configuración</span>
         <router-link to="/supply-chain/points" active-class="active" @click="closePanel">

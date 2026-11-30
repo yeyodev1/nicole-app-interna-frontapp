@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLogout } from '@/composables/useLogout'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ProductionService from '@/services/production.service'
 
@@ -111,11 +112,8 @@ const secondsToNextRefresh = computed(() => {
   return Math.max(0, Math.round(REFRESH_INTERVAL / 1000 - elapsed))
 })
 
-const logout = () => {
-  localStorage.removeItem('access_token')
-  localStorage.removeItem('user_info')
-  window.location.href = '/login'
-}
+const doLogout = useLogout()
+const logout = () => doLogout({ hard: true })
 
 onMounted(() => {
   fetchData()

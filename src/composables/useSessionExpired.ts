@@ -1,3 +1,4 @@
+import { clearSession } from '@/composables/useLogout';
 import { ref, readonly } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -23,8 +24,7 @@ export function useSessionExpired() {
 
   const logoutAndRedirect = () => {
     stopCountdown();
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('user_info');
+    clearSession();
     isSessionExpired.value = false;
 
     // Redirect logic

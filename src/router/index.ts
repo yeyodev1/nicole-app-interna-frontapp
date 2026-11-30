@@ -531,14 +531,15 @@ router.beforeEach((to, from, next) => {
     }
 
     // Supply Chain Manager guard
-    if (role === 'SUPPLY_CHAIN_MANAGER' && !to.path.startsWith('/supply-chain')) {
+    if (role === 'SUPPLY_CHAIN_MANAGER' && !to.path.startsWith('/supply-chain') && !to.path.startsWith('/bodega')) {
       next({ name: 'inventory-summary' })
       return
     }
 
     // Warehouse Receiver guard — solo recepciones y requerimientos
     // La interfaz /bodega es solo del usuario de bodega.
-    if (to.path.startsWith('/bodega') && role !== 'WAREHOUSE_RECEIVER') {
+    // Mismos roles que el back (revisión de Diego, 30/11/2026): bodega y el gerente de bodega, que supervisa.
+    if (to.path.startsWith('/bodega') && role !== 'WAREHOUSE_RECEIVER' && role !== 'SUPPLY_CHAIN_MANAGER') {
       next('/')
       return
     }
