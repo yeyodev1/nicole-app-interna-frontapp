@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { portionsText } from '@/utils/wholeCake'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   inventoryService,
@@ -239,7 +240,26 @@ watch([categories, block], () => {
 const inactiveCodes = computed(
   () => new Set((catalog.value?.productMeta || []).filter(m => m.active === false).map(m => m.code.trim().toLowerCase())),
 )
-const offered = (p: { code: string }) => block.value !== 'pt' || !inactiveCodes.value.has(p.code.trim().toLowerCase())
+// Tortas enteras (pedido de Operaciones, 30/11/2026): en Producto terminado no se ofrecen; se cuentan como
+// porciones en su porción, que muestra el código del entero (CAKP-012 +CAKE-013). Lo ya contado se sigue viendo.
+const wholeCodes = computed(() => new Set((catalog.value?.wholeLinks || []).map(l => l.whole.trim().toLowerCase())))
+const wholeOfPortion = computed(() => {
+  const m = new Map<string, { whole: string; portions: number }>()
+  for (const l of catalog.value?.wholeLinks || []) if (l.portion && !m.has(l.portion.trim().toLowerCase())) m.set(l.portion.trim().toLowerCase(), { whole: l.whole, portions: l.portions })
+  return m
+})
+const codeLabel = (code: string) => {
+  const w = block.value === 'pt' ? wholeOfPortion.value.get(code.trim().toLowerCase()) : undefined
+  return w ? `${code} (+${w.whole})` : code
+}
+const portionHint = computed(() => {
+  if (block.value !== 'pt') return ''
+  const names = new Map<string, string>()
+  for (const c of currentBlock.value?.categories || []) for (const p of c.products) names.set(p.code.trim().toLowerCase(), p.name)
+  return portionsText([...wholeOfPortion.value.entries()].filter(([k]) => names.has(k)).map(([k, w]) => ({ name: names.get(k)!, portions: w.portions })))
+})
+const offered = (p: { code: string }) =>
+  block.value !== 'pt' || (!inactiveCodes.value.has(p.code.trim().toLowerCase()) && !wholeCodes.value.has(p.code.trim().toLowerCase()))
 const productsInCategory = computed(
   () => (currentBlock.value?.categories.find(c => c.name === category.value)?.products || []).filter(offered),
 )
@@ -477,7 +497,7 @@ onBeforeUnmount(flushAll)
                 <label for="inv-prod">Producto</label>
                 <select id="inv-prod" v-model="productCode">
                   <option value="">Elige…</option>
-                  <option v-for="p in productsInCategory" :key="p.code" :value="p.code">{{ p.name }} · {{ p.code }}</option>
+                  <option v-for="p in productsInCategory" :key="p.code" :value="p.code">{{ p.name }} · {{ codeLabel(p.code) }}</option>
                 </select>
               </div>
               <div class="field">
@@ -492,6 +512,7 @@ onBeforeUnmount(flushAll)
               </div>
               <button class="btn" :disabled="!canAdd" @click="addProduct">＋ Agregar</button>
             </div>
+            <p v-if="portionHint" class="porc-hint">{{ portionHint }}</p>
           </div>
 
           <div class="tbl-wrap">
@@ -499,7 +520,7 @@ onBeforeUnmount(flushAll)
               <thead><tr><th>Producto</th><th>Categoría</th><th class="r">Cantidad</th><th>Unidad</th><th v-if="!readOnly(block)"></th></tr></thead>
               <tbody>
                 <tr v-for="(i, ix) in productItems[block]" :key="`${i.code}-${i.unit}`">
-                  <td><span class="nm">{{ i.name }}</span><span class="cd">{{ i.code }}</span></td>
+                  <td><span class="nm">{{ i.name }}</span><span class="cd">{{ codeLabel(i.code) }}</span></td>
                   <td>{{ i.category }}</td>
                   <td class="r"><b>{{ String(i.quantity).replace('.', ',') }}</b></td>
                   <td>{{ i.unit }}</td>
@@ -599,4 +620,5 @@ onBeforeUnmount(flushAll)
 
 <style lang="scss" scoped>
 @use './inventory.scss';
+.porc-hint { margin: 6px 0 0; font-size: .8rem; color: #6d28d9; background: #f3e8ff; border-radius: 8px; padding: 6px 10px; }
 </style>

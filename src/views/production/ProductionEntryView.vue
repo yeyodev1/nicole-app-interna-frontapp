@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { portionsText } from '@/utils/wholeCake'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import {
   productionEntryService,
@@ -41,6 +42,12 @@ const operatorName = computed(() => data.value?.operators.find(o => o.id === ope
 const catalog = computed(() => data.value?.catalog[company.value] || [])
 const categories = computed(() => Array.from(new Set(catalog.value.map(p => p.category))))
 const productsInCategory = computed(() => catalog.value.filter(p => p.category === category.value))
+// Tortas enteras: no se ofrecen; se ingresan como porciones y la porción muestra el código de su entero.
+const codeLabel = (code: string) => {
+  const p = catalog.value.find(x => x.code === code)
+  return p?.whole ? `${code} (+${p.whole})` : code
+}
+const portionHint = computed(() => portionsText(catalog.value.filter(p => p.whole).map(p => ({ name: p.name, portions: p.portions || 0 }))))
 const totalUnits = computed(() => items.value.reduce((s, i) => s + i.quantity, 0))
 const canContinue = computed(() => !!operatorId.value && !!photo.value)
 const canSend = computed(() => !!area.value && items.value.length > 0 && !sending.value)
@@ -350,18 +357,19 @@ onBeforeUnmount(stopCamera)
               <label for="pe-prod">Producto</label>
               <select id="pe-prod" v-model="productCode">
                 <option value="">Elige un producto…</option>
-                <option v-for="p in productsInCategory" :key="p.code" :value="p.code">{{ p.name }} · {{ p.code }}</option>
+                <option v-for="p in productsInCategory" :key="p.code" :value="p.code">{{ p.name }} · {{ codeLabel(p.code) }}</option>
               </select>
             </div>
             <button class="btn" :disabled="!productCode" @click="addProduct">＋ Agregar</button>
           </div>
+          <p v-if="portionHint" class="porc-hint">{{ portionHint }}</p>
         </div>
 
         <div class="field">
           <span class="lab">Producción de hoy · {{ items.length }} productos</span>
           <div v-if="items.length" class="plist">
             <div v-for="(i, ix) in items" :key="i.code" class="prow">
-              <div class="nm">{{ i.name }}<span class="cd">{{ i.code }} · {{ i.category }}</span></div>
+              <div class="nm">{{ i.name }}<span class="cd">{{ codeLabel(i.code) }} · {{ i.category }}</span></div>
               <div class="qty">
                 <button aria-label="Restar" @click="dec(ix)">−</button>
                 <input :id="`pe-q-${i.code}`" inputmode="numeric" :value="i.quantity" :aria-label="`Cantidad de ${i.name}`" @change="setQty(ix, $event)" />
@@ -397,6 +405,7 @@ onBeforeUnmount(stopCamera)
 </template>
 
 <style lang="scss" scoped>
+.porc-hint { margin: 6px 0 0; font-size: .8rem; color: #6d28d9; background: #f3e8ff; border-radius: 8px; padding: 6px 10px; }
 $violet: #7c3aed;
 $violet-soft: #f3e8ff;
 $line: #e8ecf2;
