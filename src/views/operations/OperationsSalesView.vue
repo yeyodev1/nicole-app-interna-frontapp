@@ -17,6 +17,7 @@ const branchSales = computed(() =>
       .filter(p => (p.vendido ?? 0) > 0)
       .filter(p => !search.value
         || norm(p.name).includes(norm(search.value))
+        || norm(p.masterName || '').includes(norm(search.value))
         || norm(p.categoria || '').includes(norm(search.value)))
       .sort((a, b2) => (b2.vendido ?? 0) - (a.vendido ?? 0)),
   }))
@@ -52,8 +53,8 @@ const maxSold = (products: any[]) => Math.max(1, ...products.map(p => p.vendido 
       <ul v-else class="sales-list">
         <li v-for="p in b.products" :key="p.name">
           <span class="pname">
-            {{ p.name }}
-            <span v-if="p.categoria" class="cat-chip">{{ p.categoria }}</span>
+            {{ p.masterName || p.name }}
+            <span v-if="p.masterCategory || p.categoria" class="cat-chip">{{ p.masterCategory || p.categoria }}</span>
           </span>
           <div class="bar"><div class="fill" :style="{ width: ((p.vendido ?? 0) / maxSold(b.products) * 100) + '%' }"></div></div>
           <span class="qty">{{ p.vendido }}</span>

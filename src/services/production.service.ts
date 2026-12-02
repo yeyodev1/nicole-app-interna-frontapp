@@ -129,10 +129,12 @@ class ProductionService extends APIBase {
     return (response.data as any)?.data || []
   }
 
-  async getSummary(bucket?: 'delayed' | 'today' | 'tomorrow' | 'future', source?: 'nicole' | 'sucree'): Promise<any> {
+  /** `master` (Pantalla Cocina, lista maestra P4a): filas por código con nombre, categoría y orden de la lista de Ricardo. */
+  async getSummary(bucket?: 'delayed' | 'today' | 'tomorrow' | 'future', source?: 'nicole' | 'sucree', master = false): Promise<any> {
     const params = new URLSearchParams()
     if (bucket) params.set('bucket', bucket)
     if (source) params.set('source', source)
+    if (master) params.set('master', '1')
     const query = params.toString() ? `?${params.toString()}` : ''
     const response = await this.get<{ dashboard: any }>(`production/summary${query}`)
     return response.data.dashboard

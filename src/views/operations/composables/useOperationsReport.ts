@@ -20,6 +20,30 @@ export interface OpsProduct {
   pedidoFinal: number;
   pedidoAnterior?: number | null; // opcional: el reporte guardado en el navegador puede no traerlo
   motivosIncompleto?: string[];
+  // Lista maestra (P4b): solo para mostrar y ordenar; `name` sigue siendo la llave (notas, Excel)
+  supply?: boolean;
+  masterName?: string;
+  masterCategory?: string;
+  masterCategoryIndex?: number;
+  masterPosition?: number;
+  masterInList?: boolean;
+}
+
+/** Lista maestra (P4b): productos agrupados y ordenados como la lista de Ricardo (sin suministros: no entran en la cuenta). */
+export function gruposMaestros<T extends OpsProduct>(products: T[]): Array<{ key: string; label: string; items: T[] }> {
+  const pos = (p: T) => p.masterPosition ?? Number.MAX_SAFE_INTEGER;
+  const sorted = products
+    .filter(p => !p.supply)
+    .sort((a, b) => (a.masterCategoryIndex ?? 1e9) - (b.masterCategoryIndex ?? 1e9) || pos(a) - pos(b)
+      || (a.masterName || a.name).localeCompare(b.masterName || b.name, 'es'));
+  const groups: Array<{ key: string; label: string; items: T[] }> = [];
+  for (const p of sorted) {
+    const label = p.masterCategory || 'Fuera de la lista';
+    let g = groups[groups.length - 1];
+    if (!g || g.label !== label) { g = { key: label, label, items: [] }; groups.push(g); }
+    g.items.push(p);
+  }
+  return groups;
 }
 
 export interface OpsBranch {
@@ -29,7 +53,9 @@ export interface OpsBranch {
   sinOkTotal: number;
   totals: { vendido: number; ventaCierre: number; bajas: number; recibido: number; descuadre: number };
   products: OpsProduct[];
-  losses: Array<{ productName: string; quantity: number; reason: string; category: string }>;
+  losses: Array<{ productName: string; quantity: number; reason: string; category: string; masterName?: string; masterCategory?: string }>;
+  /** Lista maestra (P4b): true = los productos traen nombre, categoría y orden de la lista de Ricardo. */
+  master?: boolean;
   notasCredito?: {
     contifico: Array<{ fecha: string; numero: string; total: number; cliente: string | null }>;
     cajera: Array<{ fecha: string; factura: string; monto: number; motivo: string }>;
