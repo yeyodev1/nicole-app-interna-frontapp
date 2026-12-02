@@ -201,8 +201,8 @@ watch(branch, () => {
        </div>
        <p v-if="master.on" class="master-note">
          <i class="fa-solid fa-list-check"></i>
-         Esta isla usa la <b>lista de producción</b>: los productos salen con el nombre, el código y el orden de la lista.
-         Lo que no está en la lista queda en "Fuera de la lista" (no se borra).
+         <span>Esta isla usa la <b>lista de producción</b>: los productos salen con el nombre, el código y el orden de la lista.
+         Lo que no está en la lista queda en "Fuera de la lista" (no se borra).</span>
        </p>
 
        <RestockProductSearchModal 
