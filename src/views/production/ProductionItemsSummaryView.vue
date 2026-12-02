@@ -107,20 +107,22 @@ const sendDate = computed<string | null>(() => {
 const board = ref<InstanceType<typeof ProductionDispatchBoard> | null>(null)
 const sendingKey = ref<string | null>(null)
 
-const handleSend = async (p: { local: string; name: string; quantity: number; key: string }) => {
+const handleSend = async (p: { local: string; name: string; code?: string | null; label?: string; quantity: number; key: string }) => {
   if (!sendDate.value || sendingKey.value) return
   sendingKey.value = p.key
+  const shown = p.label || p.name
   try {
-    const res = await ProductionService.registerDispatchProgress(p.local, [{ name: p.name, quantity: p.quantity }], sendDate.value)
+    // Lista maestra (P4d): con código, el servidor reparte entre todos los productos de la reposición con ese código.
+    const res = await ProductionService.registerDispatchProgress(p.local, [{ name: p.name, quantity: p.quantity, ...(p.code ? { code: p.code } : {}) }], sendDate.value)
     const r = (res?.data || [])[0]
     await fetchSummary(true)
     board.value?.resetDraft(p.key)
     if (r && r.remaining > 0) {
-      showError(`${p.name}: se registraron ${r.distributed} de ${p.quantity}. No hay reposición de ${p.local} con ese producto para ese día.`)
+      showError(`${shown}: se registraron ${r.distributed} de ${p.quantity}. No hay reposición de ${p.local} con ese producto para ese día.`)
     } else if (r && r.excess > 0) {
-      success(`Enviado: ${p.quantity} ${p.name} a ${p.local} (+${r.excess} de más de lo pedido).`)
+      success(`Enviado: ${p.quantity} ${shown} a ${p.local} (+${r.excess} de más de lo pedido).`)
     } else {
-      success(`Enviado: ${p.quantity} ${p.name} a ${p.local}.`)
+      success(`Enviado: ${p.quantity} ${shown} a ${p.local}.`)
     }
   } catch (err: any) {
     console.error(err)
@@ -131,12 +133,12 @@ const handleSend = async (p: { local: string; name: string; quantity: number; ke
 }
 
 // Envío masivo: toda la reposición elegida de un local en un solo registro.
-const handleSendBulk = async (p: { local: string; label: string; key: string; items: { key: string; name: string; quantity: number }[] }) => {
+const handleSendBulk = async (p: { local: string; label: string; key: string; items: { key: string; name: string; code?: string | null; label?: string; quantity: number }[] }) => {
   const items = p.items.filter(i => i.quantity > 0)
   if (!sendDate.value || sendingKey.value || !items.length) return
   sendingKey.value = p.key
   try {
-    const res = await ProductionService.registerDispatchProgress(p.local, items.map(i => ({ name: i.name, quantity: i.quantity })), sendDate.value)
+    const res = await ProductionService.registerDispatchProgress(p.local, items.map(i => ({ name: i.name, quantity: i.quantity, ...(i.code ? { code: i.code } : {}) })), sendDate.value)
     const results: any[] = res?.data || []
     await fetchSummary(true)
     board.value?.bulkDone(items.map(i => i.key))

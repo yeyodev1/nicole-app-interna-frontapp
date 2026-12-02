@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue'
 import { useBranches } from '@/composables/useBranches'
+import { masterOf, masterVersion, type MasterInfo } from '@/composables/useMasterList'
 
 /**
  * Despacho por local (Resumen de Producción).
@@ -38,7 +39,17 @@ export interface Cell {
   receptionDiff: number  // recibido − enviado (negativo = llegó menos)
 }
 
-export interface BoardProduct { name: string; cells: Record<string, Cell> }
+export interface BoardProduct {
+  name: string
+  cells: Record<string, Cell>
+  // Lista maestra (P4c–4d): la fila es un código de la lista; se muestra el nombre de Ricardo y se despacha
+  // por código (sendName = un nombre real del pedido, de respaldo)
+  key?: string
+  code?: string | null
+  sendName?: string
+  groupIndex?: number
+  position?: number
+}
 export interface BoardCategory { name: string; products: BoardProduct[] }
 
 const emptyCell = (): Cell => ({
@@ -69,7 +80,11 @@ export function useDispatchBoard(
 
   const data = computed(() => {
     const LOCALS = boardLocals.value
-    const byProduct = new Map<string, { cat: string; cells: Record<string, Cell>; rcv: Record<string, { pending: boolean; any: boolean; diff: number }> }>()
+    // Lista maestra (P4c): solo si TODOS los productos ya están traducidos; si no, como antes (por nombre).
+    void masterVersion.value
+    const infoOf = (o: any, p: any): MasterInfo | undefined => masterOf({ name: p.name, contificoId: p.contifico_id, company: o.contificoSource })
+    const master = orders.value.length > 0 && orders.value.every(o => (o.products || []).every((p: any) => infoOf(o, p)))
+    const byProduct = new Map<string, { cat: string; cells: Record<string, Cell>; rcv: Record<string, { pending: boolean; any: boolean; diff: number }>; info?: MasterInfo; sendName?: string }>()
     const extraLocals = new Set<string>()
 
     for (const order of orders.value) {
@@ -83,10 +98,14 @@ export function useDispatchBoard(
       }
 
       for (const p of order.products || []) {
-        let row = byProduct.get(p.name)
+        const info = master ? infoOf(order, p) : undefined
+        const rowId = info ? info.key : p.name
+        let row = byProduct.get(rowId)
         if (!row) {
-          row = { cat: categoryOf(p.name, p.category), cells: {}, rcv: {} }
-          byProduct.set(p.name, row)
+          row = info
+            ? { cat: info.group, cells: {}, rcv: {}, info, sendName: p.name }
+            : { cat: categoryOf(p.name, p.category), cells: {}, rcv: {} }
+          byProduct.set(rowId, row)
         }
         const cell = (row.cells[dest] ||= emptyCell())
         const qty = Number(p.quantity) || 0
@@ -125,7 +144,21 @@ export function useDispatchBoard(
     const cats = new Map<string, BoardProduct[]>()
     for (const [name, row] of byProduct) {
       if (!cats.has(row.cat)) cats.set(row.cat, [])
-      cats.get(row.cat)!.push({ name, cells: row.cells })
+      cats.get(row.cat)!.push(row.info
+        ? { name: row.info.name, cells: row.cells, key: row.info.key, code: row.info.code, sendName: row.sendName, groupIndex: row.info.groupIndex, position: row.info.position }
+        : { name, cells: row.cells })
+    }
+    // Lista maestra: grupos y orden de la lista de Ricardo; "Fuera de la lista" y suministros al final.
+    if (master) {
+      const pos = (p: BoardProduct) => p.position ?? Number.MAX_SAFE_INTEGER
+      const categories: BoardCategory[] = Array.from(cats.entries())
+        .map(([name, products]) => ({ name, products: products.sort((a, b) => pos(a) - pos(b) || a.name.localeCompare(b.name, 'es')) }))
+        .sort((a, b) => (a.products[0]?.groupIndex ?? 1e9) - (b.products[0]?.groupIndex ?? 1e9) || a.name.localeCompare(b.name, 'es'))
+      const locals: LocalDef[] = [
+        ...LOCALS,
+        ...Array.from(extraLocals).map(key => ({ key, label: key, icon: 'fa-map-marker-alt', canSend: false })),
+      ]
+      return { categories, locals }
     }
     const categories: BoardCategory[] = Array.from(cats.entries())
       .sort(([a], [b]) => {

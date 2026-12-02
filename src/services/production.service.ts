@@ -96,7 +96,8 @@ class ProductionService extends APIBase {
   }
 
   /** Despacho de reposición por local desde Resumen. date = día de entrega de la reposición (YYYY-MM-DD). */
-  async registerDispatchProgress(destination: string, items: { name: string; quantity: number }[], date?: string): Promise<any> {
+  /** `code` (lista maestra P4d): con código, el servidor reparte entre todos los productos de reposición con ese código. */
+  async registerDispatchProgress(destination: string, items: { name: string; quantity: number; code?: string | null }[], date?: string): Promise<any> {
     try {
       const response = await this.post('production/dispatch/progress', { destination, items, date })
       return response.data

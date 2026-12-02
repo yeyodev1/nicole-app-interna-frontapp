@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import ProductionService from '@/services/production.service'
+import { resolveMaster } from '@/composables/useMasterList'
 import productService from '@/services/product.service'
 import type { CategoryGroup } from '@/types/production'
 import { parseECTDate, getECTNow, isSameDayECT } from '@/utils/dateUtils'
@@ -232,6 +233,10 @@ export function useProductionSummary() {
       // El mapa de categorías de Contífico se carga en paralelo, sin bloquear
       productService.getContificoCategoryMap().then(map => { contificoCatByName.value = map })
       rawOrders.value = await ProductionService.getAllOrders('all')
+      // Lista maestra (P4c): nombre, categoría y orden de la lista de Ricardo para el tablero y el Excel.
+      // Si falla, todo se ve como antes.
+      await resolveMaster(rawOrders.value.flatMap((o: any) =>
+        (o.products || []).map((p: any) => ({ name: p.name, contificoId: p.contifico_id, company: o.contificoSource }))))
       if (!background) isLoading.value = false
     } catch (err) {
       console.error(err)
