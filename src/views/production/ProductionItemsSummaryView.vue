@@ -4,6 +4,7 @@ import ProductionHistoryPanel from './components/ProductionHistoryPanel.vue'
 import ProductionExportModal from './components/ProductionExportModal.vue'
 import ProductionSummaryHeader from './components/ProductionSummaryHeader.vue'
 import ProductionDispatchBoard from './components/ProductionDispatchBoard.vue'
+import { masterUnavailable } from '@/composables/useMasterList'
 import { useRouter } from 'vue-router'
 import ProductionService from '@/services/production.service'
 import { useProductionSummary } from '@/composables/useProductionSummary'
@@ -271,6 +272,9 @@ onMounted(() => {
           </li>
         </ul>
       </div>
+      <p v-if="masterUnavailable && rawFilteredOrders.length > 0" class="master-off" role="status">
+        <i class="fas fa-circle-info"></i> Lista de producción no disponible por ahora: el tablero se muestra por nombre, como antes. Puedes enviar igual.
+      </p>
       <ProductionDispatchBoard
         v-if="rawFilteredOrders.length > 0"
         ref="board"
@@ -310,6 +314,15 @@ onMounted(() => {
 </template>
 
 <style lang="scss" scoped>
+.master-off {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
 $font-stack-system: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
 .summary-view {

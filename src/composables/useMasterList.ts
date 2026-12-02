@@ -40,16 +40,33 @@ class MasterListApi extends APIBase {
 }
 const api = new MasterListApi()
 
-const cache = new Map<string, MasterInfo>()
+/**
+ * Cuánto vale lo traducido (revisión de Diego, #205): pasado este tiempo se vuelve a pedir, así un cambio de
+ * Ricardo en Ajustes se ve sin recargar. Al guardar en Ajustes se borra todo (`clearMasterCache`).
+ */
+export const MASTER_TTL_MS = 5 * 60 * 1000
+/** Filas por llamada a /products/master-resolve (el servidor acepta hasta 3000: MASTER_RESOLVE_MAX). */
+export const MASTER_RESOLVE_BATCH = 1500
+
+const cache = new Map<string, { at: number; info: MasterInfo }>()
 /** Sube cada vez que llegan respuestas nuevas: las vistas que lo leen se recalculan. */
 export const masterVersion = ref(0)
+/** true si la última traducción falló: las pantallas avisan "lista no disponible" y se ven como antes. */
+export const masterUnavailable = ref(false)
+
+/** Borra lo traducido (al guardar la lista en Ajustes). */
+export function clearMasterCache() {
+  cache.clear()
+  masterVersion.value++
+}
 
 const companyOf = (c?: string | null) => (String(c || '').toLowerCase() === 'sucree' ? 'sucree' : 'nicole')
 const cacheKey = (q: MasterQuery) => `${companyOf(q.company)}|${q.code || ''}|${q.contificoId || ''}|${(q.name || '').trim().toLowerCase()}`
 
 /** Lo ya traducido de un producto (undefined si todavía no se consultó o el servidor falló). */
 export function masterOf(q: MasterQuery): MasterInfo | undefined {
-  return cache.get(cacheKey(q))
+  const hit = cache.get(cacheKey(q))
+  return hit && Date.now() - hit.at < MASTER_TTL_MS ? hit.info : undefined
 }
 
 /** Pide al servidor lo que falte (en tandas). Devuelve true si todo quedó traducido. */
@@ -58,20 +75,24 @@ export async function resolveMaster(items: MasterQuery[]): Promise<boolean> {
   for (const q of items) {
     if (!q?.name && !q?.code) continue
     const k = cacheKey(q)
-    if (!cache.has(k)) missing.set(k, { name: q.name, contificoId: q.contificoId || null, code: q.code || null, company: companyOf(q.company) })
+    const hit = cache.get(k)
+    if (!hit || Date.now() - hit.at >= MASTER_TTL_MS) missing.set(k, { name: q.name, contificoId: q.contificoId || null, code: q.code || null, company: companyOf(q.company) })
   }
   if (!missing.size) return true
   try {
     const entries = [...missing.entries()]
-    for (let i = 0; i < entries.length; i += 1500) {
-      const chunk = entries.slice(i, i + 1500)
+    const now = Date.now()
+    for (let i = 0; i < entries.length; i += MASTER_RESOLVE_BATCH) {
+      const chunk = entries.slice(i, i + MASTER_RESOLVE_BATCH)
       const rows = await api.resolve(chunk.map(([, q]) => q))
-      chunk.forEach(([k], j) => { if (rows[j]) cache.set(k, rows[j]) })
+      chunk.forEach(([k], j) => { if (rows[j]) cache.set(k, { at: now, info: rows[j] }) })
     }
+    masterUnavailable.value = false
     masterVersion.value++
     return true
   } catch (err) {
     console.warn('Lista maestra: no se pudo traducir; la pantalla se ve como antes.', err)
+    masterUnavailable.value = true
     return false
   }
 }
