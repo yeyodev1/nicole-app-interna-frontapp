@@ -9,6 +9,7 @@ import ProductionOrderBreakdown from './components/ProductionOrderBreakdown.vue'
 import ProductionDateFilter from './components/ProductionDateFilter.vue'
 import { useToast } from '@/composables/useToast'
 import { useBranches } from '@/composables/useBranches'
+import { resolveMaster, masterOf } from '@/composables/useMasterList'
 
 interface Order {
   _id: string
@@ -114,7 +115,15 @@ const fetchOrders = async () => {
     ])
     // Órdenes queda solo para pedidos de clientes: las reposiciones (Restock) se
     // despachan y se siguen en Resumen de Producción.
-    orders.value = (ordersRes as any[]).filter(o => o.salesChannel !== 'Restock') as any
+    const list = (ordersRes as any[]).filter(o => o.salesChannel !== 'Restock')
+    // Lista maestra (P4i): cada producto muestra también el nombre de la lista de Ricardo (solo para mostrar;
+    // lo que se guarda y despacha sigue con el nombre del pedido). Si la lista falla, como antes.
+    await resolveMaster(list.flatMap(o => (o.products || []).map((p: any) => ({ name: p.name, contificoId: p.contifico_id, company: o.contificoSource }))))
+    for (const o of list) for (const p of o.products || []) {
+      const info = masterOf({ name: p.name, contificoId: p.contifico_id, company: o.contificoSource })
+      if (info && !info.supply && info.inList && info.name !== p.name) p.masterName = info.name
+    }
+    orders.value = list as any
   } catch (err) {
     console.error(err)
     error.value = 'No se pudieron cargar las órdenes.'
@@ -517,7 +526,7 @@ const getReceptionBadge = (order: Order) => {
                     <div class="items-dropdown" :class="{ 'is-expanded': expandedOrders.includes(order._id) }">
                       <div class="items-summary" @click="toggleProducts(order._id)">
                         <span class="main-item">
-                          <strong>x{{ order.products[0]?.quantity || 0 }}</strong> {{ order.products[0]?.name || 'Sin items' }}
+                          <strong>x{{ order.products[0]?.quantity || 0 }}</strong> {{ (order.products[0] as any)?.masterName || order.products[0]?.name || 'Sin items' }}
                         </span>
                         <span v-if="order.products.length > 1" class="more-count">
                           +{{ order.products.length - 1 }} más
@@ -619,7 +628,7 @@ const getReceptionBadge = (order: Order) => {
                     <div class="items-dropdown" :class="{ 'is-expanded': expandedOrders.includes(order._id) }">
                       <div class="items-summary" @click="toggleProducts(order._id)">
                         <span class="main-item">
-                          <strong>x{{ order.products[0]?.quantity || 0 }}</strong> {{ order.products[0]?.name || 'Sin items' }}
+                          <strong>x{{ order.products[0]?.quantity || 0 }}</strong> {{ (order.products[0] as any)?.masterName || order.products[0]?.name || 'Sin items' }}
                         </span>
                         <span v-if="order.products.length > 1" class="more-count">
                           +{{ order.products.length - 1 }} más

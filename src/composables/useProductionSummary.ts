@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import ProductionService from '@/services/production.service'
+import { resolveMaster } from '@/composables/useMasterList'
 import productService from '@/services/product.service'
 import type { CategoryGroup } from '@/types/production'
 import { parseECTDate, getECTNow, isSameDayECT } from '@/utils/dateUtils'
@@ -101,33 +102,13 @@ export function useProductionSummary() {
     return isRestock && order.comments ? order.comments : ''
   }
 
-  // ── Category mapping helper ─────────────────────────────────────────
-  const mapCategory = (productName: string, rawCategory?: string): string => {
-    if (rawCategory) {
-      const c = rawCategory.toUpperCase()
-      if (c.includes('ENTERO') || c.includes('TORTA'))               return 'TORTAS'
-      if (c.includes('PORCION') || c.includes('PORCIÓN'))            return 'TORTAS PORCIÓN'
-      if (c.includes('INDIVIDUAL') || c.includes('JOYITA'))          return 'JOYITAS'
-      if (c.includes('PANADER') || c.includes('BOLLERÍA') || c.includes('BOLLERIA')) return 'BOLLERÍA'
-      if (c.includes('GALLETA') || c.includes('COOKIE') || c.includes('GALLAT'))     return 'GALLETERÍA'
-      if (c.includes('SIROPE') || c.includes('SYRUP'))               return 'SIROPES'
-      if (c.includes('VEGETAL') || c.includes('FRUTA'))              return 'VEGETALES'
-      if (c.includes('HELAD') || c.includes('GIANDUJA'))             return 'HELADERÍA'
-    }
-    const n = productName.toUpperCase()
-    if (n.includes('TORTA') || n.includes('CAKE'))                           return 'TORTAS'
-    if (n.includes('PORCION') || n.includes('PORCIÓN'))                      return 'TORTAS PORCIÓN'
-    if (n.includes('JOYITA') || n.includes('MINI CAKE'))                     return 'JOYITAS'
-    if (n.includes('BRIOCHE') || n.includes('CROISSANT') || n.includes('ROLL') || n.includes('PAN SUIZO') || n.includes('PLUM')) return 'BOLLERÍA'
-    if (n.includes('COOKIE') || n.includes('GALLETA') || n.includes('BIZCOCHO') || n.includes('BROWNIE')) return 'GALLETERÍA'
-    if (n.includes('SIROPE') || n.includes('POLVO CHAI') || n.includes('MATCHA')) return 'SIROPES'
-    if (n.includes('FRUTILLA') || n.includes('ARANDANO') || n.includes('FRAMBUESA') || n.includes('VEGETAL')) return 'VEGETALES'
-    if (n.includes('HELADO') || n.includes('GIANDUJA') || n.includes('CRUMBLE') || n.includes('MARSHMALLOW')) return 'HELADERÍA'
-    if (n.includes('MASA') || n.includes('ROAST') || n.includes('CAPRESSE') || n.includes('MEDITERRANEO')) return 'CASA MIA'
-    return 'OTROS'
-  }
+  // ── Categoría de respaldo (P4n) ─────────────────────────────────────
+  // Sin categorías fijas en el código: si la lista de Ricardo no se puede leer, se usa la categoría de
+  // Contífico tal cual (o "OTROS"), en orden alfabético con "OTROS" al final.
+  const mapCategory = (_productName: string, rawCategory?: string): string =>
+    (rawCategory || '').replace(/\.+$/, '').trim().toUpperCase() || 'OTROS'
 
-  const CATEGORY_ORDER = ['TORTAS', 'TORTAS PORCIÓN', 'JOYITAS', 'BOLLERÍA', 'GALLETERÍA', 'SIROPES', 'VEGETALES', 'HELADERÍA', 'CASA MIA', 'OTROS']
+  const CATEGORY_ORDER: string[] = []
 
   // Categorías tal cual Contífico (nombre normalizado → categoría)
   const contificoCatByName = ref<Record<string, string>>({})
@@ -232,6 +213,10 @@ export function useProductionSummary() {
       // El mapa de categorías de Contífico se carga en paralelo, sin bloquear
       productService.getContificoCategoryMap().then(map => { contificoCatByName.value = map })
       rawOrders.value = await ProductionService.getAllOrders('all')
+      // Lista maestra (P4c): nombre, categoría y orden de la lista de Ricardo para el tablero y el Excel.
+      // Si falla, todo se ve como antes.
+      await resolveMaster(rawOrders.value.flatMap((o: any) =>
+        (o.products || []).map((p: any) => ({ name: p.name, contificoId: p.contifico_id, company: o.contificoSource }))))
       if (!background) isLoading.value = false
     } catch (err) {
       console.error(err)

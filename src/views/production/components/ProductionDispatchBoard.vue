@@ -20,8 +20,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'send', payload: { local: string; name: string; quantity: number; key: string }): void
-  (e: 'send-bulk', payload: { local: string; label: string; key: string; items: { key: string; name: string; quantity: number }[] }): void
+  (e: 'send', payload: { local: string; name: string; code?: string | null; label?: string; quantity: number; key: string }): void
+  (e: 'send-bulk', payload: { local: string; label: string; key: string; items: { key: string; name: string; code?: string | null; label?: string; quantity: number }[] }): void
   (e: 'go-orders'): void
 }>()
 
@@ -52,12 +52,14 @@ const visibleCategories = computed(() =>
 // como enviado sin haber salido (Mall del Sol, Hazelnut, 25/11/2026).
 const drafts = ref<Record<string, number>>({})
 const rowKey = (local: string, name: string) => `${local}|||${name}`
+// Lista maestra (P4c–4d): la fila se identifica por su código (p.key); sin lista, por el nombre como antes.
+const idOf = (p: BoardProduct) => p.key ?? p.name
 const draftOf = (p: BoardProduct) => {
-  const k = rowKey(filter.value, p.name)
+  const k = rowKey(filter.value, idOf(p))
   return drafts.value[k] ?? 0
 }
 const setDraft = (p: BoardProduct, v: number) => {
-  drafts.value[rowKey(filter.value, p.name)] = Math.max(0, Math.round(Number(v) || 0))
+  drafts.value[rowKey(filter.value, idOf(p))] = Math.max(0, Math.round(Number(v) || 0))
 }
 const afterSend = (p: BoardProduct) => {
   const c = cellOf(p, filter.value)
@@ -67,8 +69,9 @@ const afterSend = (p: BoardProduct) => {
 const send = (p: BoardProduct) => {
   const quantity = draftOf(p)
   if (!quantity || !props.sendDate || props.sendingKey) return
-  const key = rowKey(filter.value, p.name)
-  emit('send', { local: filter.value, name: p.name, quantity, key })
+  const key = rowKey(filter.value, idOf(p))
+  // Se despacha por código (P3a); el nombre real del pedido va de respaldo y `label` es el que se muestra.
+  emit('send', { local: filter.value, name: p.sendName ?? p.name, code: p.code ?? null, label: p.name, quantity, key })
 }
 /** Lo llama la pantalla cuando el envío quedó guardado: la casilla vuelve a 0. */
 const resetDraft = (key: string) => { delete drafts.value[key] }
@@ -83,7 +86,7 @@ const bulkRows = computed<BulkRow[]>(() => {
   for (const c of visibleCategories.value) {
     for (const p of c.products) {
       const pending = restockPendingOf(p, filter.value)
-      if (pending > 0) rows.push({ key: rowKey(filter.value, p.name), name: p.name, category: c.name, pending, initial: draftOf(p) })
+      if (pending > 0) rows.push({ key: rowKey(filter.value, idOf(p)), name: p.name, category: c.name, pending, initial: draftOf(p) })
     }
   }
   return rows
@@ -92,7 +95,14 @@ const canBulk = computed(() => !!current.value?.canSend && !!props.sendDate && !
 const openBulk = () => { if (canBulk.value) bulkOpen.value = true }
 const onBulkConfirm = (items: { key: string; name: string; quantity: number }[]) => {
   if (!current.value?.canSend || !props.sendDate || props.sendingKey || !items.length) return
-  emit('send-bulk', { local: filter.value, label: current.value.label, key: bulkKey.value, items })
+  // Lista maestra: cada fila se despacha por su código, con el nombre real del pedido de respaldo.
+  const byKey = new Map<string, BoardProduct>()
+  for (const c of visibleCategories.value) for (const p of c.products) byKey.set(rowKey(filter.value, idOf(p)), p)
+  const toSend = items.map(i => {
+    const p = byKey.get(i.key)
+    return { ...i, name: p?.sendName ?? i.name, code: p?.code ?? null, label: p?.name ?? i.name }
+  })
+  emit('send-bulk', { local: filter.value, label: current.value.label, key: bulkKey.value, items: toSend })
 }
 /** Lo llama la pantalla cuando el envío masivo quedó guardado. */
 const bulkDone = (keys: string[]) => {
@@ -186,7 +196,7 @@ const catOrderedLocal = (products: BoardProduct[], local: string) => products.re
                 <td class="totcol">{{ catOrderedAll(c.products) }}</td>
                 <td v-for="l in locals" :key="l.key">{{ catOrderedLocal(c.products, l.key) || '–' }}</td>
               </tr>
-              <tr v-for="p in c.products" :key="p.name">
+              <tr v-for="p in c.products" :key="idOf(p)">
                 <td class="name">{{ p.name }}</td>
                 <td class="totcol">
                   <span class="pill" :class="{ ok: pendingAll(p) === 0 }">{{ orderedAll(p) }}</span>
@@ -216,7 +226,7 @@ const catOrderedLocal = (products: BoardProduct[], local: string) => products.re
               <tr class="subhead">
                 <th>Producto</th><th>Pedido total</th><th>Clientes</th><th>Reposición</th><th>Enviado</th><th class="send-col">Enviar reposición</th>
               </tr>
-              <tr v-for="p in c.products" :key="p.name" :class="{ sent: pendingOf(p, filter) === 0 }">
+              <tr v-for="p in c.products" :key="idOf(p)" :class="{ sent: pendingOf(p, filter) === 0 }">
                 <td class="name">{{ p.name }}</td>
                 <td class="num">{{ cellOf(p, filter).ordered }}</td>
                 <td class="num">
@@ -257,7 +267,7 @@ const catOrderedLocal = (products: BoardProduct[], local: string) => products.re
                         :disabled="!draftOf(p) || !sendDate || !!sendingKey"
                         @click="send(p)"
                       >
-                        <i v-if="sendingKey === `${filter}|||${p.name}`" class="fas fa-spinner fa-spin"></i>
+                        <i v-if="sendingKey === `${filter}|||${idOf(p)}`" class="fas fa-spinner fa-spin"></i>
                         <template v-else>Enviar</template>
                       </button>
                     </div>
@@ -279,7 +289,7 @@ const catOrderedLocal = (products: BoardProduct[], local: string) => products.re
             <tbody>
               <tr><td colspan="4" class="catcell"><div class="cat" :class="c.cls"><span>{{ c.name }}</span><span class="tot">faltan {{ catPending(c.products) }}</span></div></td></tr>
               <tr class="subhead"><th>Producto</th><th>Pedido</th><th>Enviado</th><th>Pendiente</th></tr>
-              <tr v-for="p in c.products" :key="p.name" :class="{ sent: pendingOf(p, filter) === 0 }">
+              <tr v-for="p in c.products" :key="idOf(p)" :class="{ sent: pendingOf(p, filter) === 0 }">
                 <td class="name">{{ p.name }}</td>
                 <td class="num">{{ cellOf(p, filter).ordered }}</td>
                 <td class="num" :class="{ zero: !cellOf(p, filter).sent }">

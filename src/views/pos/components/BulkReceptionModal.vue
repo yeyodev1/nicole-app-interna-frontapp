@@ -5,6 +5,8 @@ import HoldConfirmButton from '@/components/ui/HoldConfirmButton.vue';
 import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 import { parseECTDate, getECTTodayString } from '@/utils/dateUtils';
 import ReceptionDayTabs, { type ReceptionDayMode } from './ReceptionDayTabs.vue';
+import { resolveMaster, listNameOf } from '@/composables/useMasterList';
+import { useBranches } from '@/composables/useBranches';
 
 const props = defineProps<{
   isOpen: boolean;
@@ -82,6 +84,9 @@ const fetchModalData = async () => {
     );
 
     calculateConsolidated();
+    // Lista maestra (P4l): nombre de la lista de Ricardo para mostrar (lo que se guarda no cambia).
+    resolveMaster([...consolidatedItems.value.map(i => i.name), ...alreadyReceived.value.flatMap((d: any) => (d.items || []).map((it: any) => it.name))]
+      .map(name => ({ name, company: companyOfBranch(localBranch.value) })));
   } catch (e) {
     console.error('Error fetching modal data:', e);
   } finally {
@@ -102,6 +107,8 @@ interface ConsolidatedItem {
 }
 
 const consolidatedItems = ref<ConsolidatedItem[]>([]);
+const { companyOf: companyOfBranch } = useBranches();
+const shown = (name: string) => listNameOf({ name, company: companyOfBranch(localBranch.value) }) || name;
 
 // Received history consolidated
 interface ReceivedHistoryItem { name: string; quantityReceived: number; itemStatus: string; }
@@ -344,7 +351,7 @@ watch(() => props.isOpen, (v) => {
             <div class="receipt-item-left">
               <i :class="statusLabel[item.itemStatus]?.icon" :style="{ color: statusLabel[item.itemStatus]?.color }"></i>
               <div class="receipt-item-info">
-                <span class="receipt-item-name">{{ item.name }}</span>
+                <span class="receipt-item-name">{{ shown(item.name) }}</span>
                 <span v-if="item.itemNote" class="receipt-item-note">{{ item.itemNote }}</span>
               </div>
             </div>
@@ -405,7 +412,7 @@ watch(() => props.isOpen, (v) => {
                     :class="statusLabel[item.itemStatus]?.icon || 'fa-solid fa-circle-check'"
                     :style="{ color: statusLabel[item.itemStatus]?.color || '#16a34a' }"
                   ></i>
-                  <span class="ar-item-name">{{ item.name }}</span>
+                  <span class="ar-item-name">{{ shown(item.name) }}</span>
                 </div>
                 <span class="ar-item-qty">× {{ item.quantityReceived }}</span>
               </div>
@@ -452,7 +459,7 @@ watch(() => props.isOpen, (v) => {
             <!-- Top: name + qty -->
             <div class="item-main">
               <div class="item-info">
-                <span class="item-name">{{ item.name }}</span>
+                <span class="item-name">{{ shown(item.name) }}</span>
                 <div v-if="item.deliveryRounds.length > 0" class="round-badges">
                   <span v-for="round in item.deliveryRounds" :key="round" class="round-badge">
                     <i class="fa-solid fa-truck-ramp-box"></i> {{ round }}

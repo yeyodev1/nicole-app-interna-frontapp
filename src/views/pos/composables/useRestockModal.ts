@@ -1,6 +1,6 @@
 import { ref, watch, unref, type Ref } from 'vue';
 import productService from '@/services/product.service';
-import { posRestockService, type WeeklyObjectives } from '@/services/pos-restock.service';
+import { posRestockService, type WeeklyObjectives, type MasterConfigAvailable } from '@/services/pos-restock.service';
 import type { Product } from '@/types/order';
 
 // Interface for the extended product with unit, if not in original type
@@ -13,12 +13,16 @@ export interface RestockProduct extends Product {
   isGeneral?: boolean;
   requiresMinimum?: boolean;
   category?: 'Producción' | 'Bodega';
+  /** Lista maestra (P3g): nombre con el que se guarda (el de Contífico); `nombre` es el de Ricardo, solo para mostrar. */
+  storeName?: string;
 }
 
 export interface UseRestockModalProps {
   branch: string | Ref<string>;
   initialProduct?: RestockProduct;
   initialObjectives?: WeeklyObjectives;
+  /** Lista maestra (P3g): si viene, "Buscar Producto" busca solo en estos productos de la lista de Ricardo. */
+  masterProducts?: Ref<MasterConfigAvailable[] | null>;
 }
 
 export function useRestockModal(props: UseRestockModalProps) {
@@ -73,7 +77,27 @@ export function useRestockModal(props: UseRestockModalProps) {
   watch(() => props.initialProduct, initialize, { immediate: true });
 
   // Actions
+  const normalize = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
   const searchProducts = async (query: string) => {
+    // Lista maestra (P3g): solo los productos activos de la lista de Ricardo que la isla aún no tiene.
+    const master = unref(props.masterProducts);
+    if (master) {
+      const q = normalize(query || '');
+      searchResults.value = q.length < 2
+        ? []
+        : master
+            .filter(p => normalize(p.name).includes(q) || normalize(p.code).includes(q))
+            .slice(0, 20)
+            .map(p => ({
+              id: p.contificoId,
+              contificoId: p.contificoId,
+              nombre: p.name,
+              storeName: p.contificoName,
+              categoria_nombre: `${p.code} · ${p.category}`,
+            }) as RestockProduct);
+      return;
+    }
     if (!query || query.length < 3) {
       searchResults.value = [];
       return;
@@ -157,7 +181,7 @@ export function useRestockModal(props: UseRestockModalProps) {
 
         payload = {
           branch: currentBranch,
-          productName: selectedProduct.value?.nombre || selectedProduct.value?.productName,
+          productName: selectedProduct.value?.storeName || selectedProduct.value?.nombre || selectedProduct.value?.productName,
           unit: selectedProduct.value?.unidad || selectedProduct.value?.unit || 'UND',
           contificoId: idToUse,
           isGeneral: false,

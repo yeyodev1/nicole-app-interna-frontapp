@@ -5,6 +5,20 @@ import { formatECT } from '@/utils/dateUtils'
 import type { DailyFormData } from '@/services/pos-restock.service'
 import { XL, xlBox, xlStyle } from '@/utils/excelTheme'
 import { printWorksheet } from '@/utils/printWorksheet'
+import { resolveMaster, masterOf, type MasterInfo } from '@/composables/useMasterList'
+
+/**
+ * Lista maestra (P4e, Operaciones 02/12/2026): los Excel (Orden de Producción y Orden de Entrega, del Resumen y
+ * de Lista de Pedidos) usan el orden de la lista de Ricardo, con el MISMO formato. Salen TODOS los ítems: lo que
+ * no está en la lista va al final, en "Fuera de la lista". Si la lista no se puede leer, el Excel sale como antes.
+ */
+async function masterForOrders(orders: any[]): Promise<((o: any, p: any) => MasterInfo | undefined) | null> {
+  const queries = orders.flatMap(o => (o.products || []).map((p: any) => ({ name: String(p.name || '').trim(), contificoId: p.contifico_id, company: o.contificoSource })))
+  if (!queries.length || !(await resolveMaster(queries))) return null
+  const of = (o: any, p: any) => masterOf({ name: String(p.name || '').trim(), contificoId: p.contifico_id, company: o.contificoSource })
+  return orders.every(o => (o.products || []).every((p: any) => !String(p.name || '').trim() || of(o, p))) ? of : null
+}
+const groupLabel = (info: MasterInfo) => info.group.toUpperCase()
 
 /** 'xlsx' descarga el Excel; 'pdf' imprime la misma hoja en una sola página (ajustada al ancho). */
 export type ExportOutput = 'xlsx' | 'pdf'
@@ -33,31 +47,9 @@ export function useOrderExport() {
       // ── Colors ─────────────────────────────────────────────────────
       // Colores: formato común de la app (src/utils/excelTheme.ts)
 
-      // ── 1. Category mapping ─────────────────────────────────────────
-      const mapCategory = (productName: string, rawCategory?: string): string => {
-        if (rawCategory) {
-          const c = rawCategory.toUpperCase()
-          if (c.includes('ENTERO') || c.includes('TORTA'))   return 'TORTAS'
-          if (c.includes('PORCION') || c.includes('PORCIÓN')) return 'TORTAS PORCIÓN'
-          if (c.includes('INDIVIDUAL') || c.includes('JOYITA')) return 'JOYITAS'
-          if (c.includes('PANADER') || c.includes('BOLLERÍA') || c.includes('BOLLERIA')) return 'BOLLERÍA'
-          if (c.includes('GALLETA') || c.includes('COOKIE') || c.includes('GALLAT')) return 'GALLETERÍA'
-          if (c.includes('SIROPE') || c.includes('SYRUP'))   return 'SIROPES'
-          if (c.includes('VEGETAL') || c.includes('FRUTA'))  return 'VEGETALES'
-          if (c.includes('HELAD') || c.includes('GIANDUJA')) return 'HELADERÍA'
-        }
-        const n = productName.toUpperCase()
-        if (n.includes('TORTA') || n.includes('CAKE'))                         return 'TORTAS'
-        if (n.includes('PORCION') || n.includes('PORCIÓN'))                    return 'TORTAS PORCIÓN'
-        if (n.includes('JOYITA') || n.includes('MINI CAKE'))                   return 'JOYITAS'
-        if (n.includes('BRIOCHE') || n.includes('CROISSANT') || n.includes('ROLL') || n.includes('PAN SUIZO') || n.includes('PLUM')) return 'BOLLERÍA'
-        if (n.includes('COOKIE') || n.includes('GALLETA') || n.includes('BIZCOCHO') || n.includes('BROWNIE')) return 'GALLETERÍA'
-        if (n.includes('SIROPE') || n.includes('POLVO CHAI') || n.includes('MATCHA')) return 'SIROPES'
-        if (n.includes('FRUTILLA') || n.includes('ARANDANO') || n.includes('FRAMBUESA') || n.includes('VEGETAL')) return 'VEGETALES'
-        if (n.includes('HELADO') || n.includes('GIANDUJA') || n.includes('CRUMBLE') || n.includes('SALSA') || n.includes('MARSHMALLOW')) return 'HELADERÍA'
-        if (n.includes('MASA') || n.includes('ROAST') || n.includes('CAPRESSE') || n.includes('MEDITERRANEO')) return 'CASA MIA'
-        return 'OTROS'
-      }
+      // ── 1. Categoría de respaldo (P4n): sin categorías fijas; la de Contífico o "OTROS" ──
+      const mapCategory = (_productName: string, rawCategory?: string): string =>
+        (rawCategory || '').replace(/\.+$/, '').trim().toUpperCase() || 'OTROS'
 
       // ── 2. Determine destination key per order ──────────────────────
       const getDestInfo = (order: any): { dest: string; round: string; sortKey: number } => {
@@ -77,8 +69,9 @@ export function useOrderExport() {
       }
 
       // ── 3. Build pivot ──────────────────────────────────────────────
-      // pivot[productName] = { category, destQty: { columnKey → qty } }
-      const pivot: Record<string, { category: string; destQty: Record<string, number> }> = {}
+      // pivot[productName] = { category, destQty: { columnKey → qty } }  (con la lista: llave = código)
+      const pivot: Record<string, { category: string; destQty: Record<string, number>; label?: string; gi?: number; pos?: number }> = {}
+      const master = await masterForOrders(orders)
       // destColumns: ordered list of { key, dest, round, sortKey }
       const destColMap = new Map<string, { dest: string; round: string; sortKey: number }>()
 
@@ -92,8 +85,12 @@ export function useOrderExport() {
           if (!name) return
           const qty = Number(p.quantity) || 0
           if (qty <= 0) return
-          if (!pivot[name]) pivot[name] = { category: categoryByName?.[normName(name)] || mapCategory(name, p.category), destQty: {} }
-          pivot[name].destQty[colKey] = (pivot[name].destQty[colKey] || 0) + qty
+          const info = master?.(order, p)
+          const key = info ? info.key : name
+          if (!pivot[key]) pivot[key] = info
+            ? { category: groupLabel(info), destQty: {}, label: info.name, gi: info.groupIndex, pos: info.position }
+            : { category: categoryByName?.[normName(name)] || mapCategory(name, p.category), destQty: {} }
+          pivot[key].destQty[colKey] = (pivot[key].destQty[colKey] || 0) + qty
         })
       })
 
@@ -103,14 +100,18 @@ export function useOrderExport() {
         .map(([key, info]) => ({ key, ...info }))
 
       // ── 4. Group & sort products by category ────────────────────────
-      const CATEGORY_ORDER = ['TORTAS', 'TORTAS PORCIÓN', 'JOYITAS', 'BOLLERÍA', 'GALLETERÍA', 'SIROPES', 'VEGETALES', 'HELADERÍA', 'CASA MIA', 'OTROS']
+      const CATEGORY_ORDER: string[] = [] // P4n: sin orden fijo; alfabético con OTROS al final
       const grouped: Record<string, string[]> = {}
       Object.entries(pivot).forEach(([name, { category }]) => {
         if (!grouped[category]) grouped[category] = []
         grouped[category].push(name)
       })
-      Object.values(grouped).forEach(list => list.sort())
-      const sortedCategories = Object.keys(grouped).sort((a, b) => {
+      const pos = (k: string) => pivot[k]?.pos ?? Number.MAX_SAFE_INTEGER
+      const lbl = (k: string) => pivot[k]?.label ?? k
+      if (master) Object.values(grouped).forEach(list => list.sort((a, b) => pos(a) - pos(b) || lbl(a).localeCompare(lbl(b), 'es')))
+      else Object.values(grouped).forEach(list => list.sort())
+      const gi = (cat: string) => Math.min(...(grouped[cat] || []).map(k => pivot[k]?.gi ?? 1e9))
+      const sortedCategories = master ? Object.keys(grouped).sort((a, b) => gi(a) - gi(b) || a.localeCompare(b)) : Object.keys(grouped).sort((a, b) => {
         // "OTROS" siempre al final; el resto por orden conocido o alfabético
         if (a === 'OTROS') return 1
         if (b === 'OTROS') return -1
@@ -181,7 +182,7 @@ export function useOrderExport() {
             rowTotal += q
             return q > 0 ? q : ''
           })
-          wsData.push(['', productName, ...qtyValues, rowTotal > 0 ? rowTotal : ''])
+          wsData.push(['', pivot[productName]?.label ?? productName, ...qtyValues, rowTotal > 0 ? rowTotal : ''])
 
           for (let c = 0; c < totalCols; c++) {
             const isLast = c === lastCol
@@ -323,7 +324,8 @@ export function useOrderExport() {
         const c = (fromMap || raw || '').replace(/\.+$/, '').trim()
         return c ? c.toUpperCase() : 'OTROS'
       }
-      const pivot = new Map<string, { name: string; category: string; qty: Record<string, number> }>()
+      const pivot = new Map<string, { name: string; category: string; qty: Record<string, number>; gi?: number; pos?: number }>()
+      const master = await masterForOrders(orders)
       orders.forEach(o => {
         const { branch, kind } = destOf(o)
         const key = `${branch || ''}|${kind}`
@@ -331,21 +333,25 @@ export function useOrderExport() {
           const name = String(p.name || '').trim()
           const qty = Number(p.quantity) || 0
           if (!name || qty <= 0 || normName(name) === 'delivery') return
-          const k = normName(name)
-          const row = pivot.get(k) || { name, category: catLabel(name, p.category), qty: {} }
+          const info = master?.(o, p)
+          const k = info ? info.key : normName(name)
+          const row = pivot.get(k) || (info
+            ? { name: info.name, category: groupLabel(info), qty: {}, gi: info.groupIndex, pos: info.position }
+            : { name, category: catLabel(name, p.category), qty: {} })
           row.qty[key] = (row.qty[key] || 0) + qty
           pivot.set(k, row)
         })
       })
 
-      const CAT_ORDER = ['TORTAS', 'CAKES ENTEROS', 'TORTAS ENTERAS', 'CAKES PORCION', 'TORTAS PORCIÓN', 'INDIVIDUAL', 'JOYITAS', 'PANADERIA', 'PANADERÍA', 'BOLLERÍA', 'TOSTADAS', 'GALLETERÍA', 'HELADERIA', 'HELADERÍA', 'VEGETALES', 'SIROPES']
+      const CAT_ORDER: string[] = [] // P4n: sin orden fijo; alfabético con OTROS al final
       const catRank = (c: string) => {
         if (c === 'OTROS') return 999
         const i = CAT_ORDER.indexOf(c)
         return i === -1 ? 500 : i
       }
+      const giOf = (c: string) => Math.min(...Array.from(pivot.values()).filter(p => p.category === c).map(p => p.gi ?? 1e9))
       const categories = Array.from(new Set(Array.from(pivot.values()).map(p => p.category)))
-        .sort((a, b) => catRank(a) - catRank(b) || a.localeCompare(b))
+        .sort((a, b) => (master ? giOf(a) - giOf(b) : catRank(a) - catRank(b)) || a.localeCompare(b))
 
       // ── 4. Hoja ──
       const wsData: any[][] = []
@@ -430,7 +436,8 @@ export function useOrderExport() {
 
       const grand: Record<string, number> = {}
       categories.forEach(cat => {
-        const items = Array.from(pivot.values()).filter(p => p.category === cat).sort((a, b) => a.name.localeCompare(b.name))
+        const items = Array.from(pivot.values()).filter(p => p.category === cat)
+          .sort((a, b) => (master ? (a.pos ?? Number.MAX_SAFE_INTEGER) - (b.pos ?? Number.MAX_SAFE_INTEGER) : 0) || a.name.localeCompare(b.name))
         const subQty: Record<string, number> = {}
         items.forEach(p => Object.entries(p.qty).forEach(([k, q]) => { subQty[k] = (subQty[k] || 0) + q }))
         const subTotal = Object.values(subQty).reduce((s, q) => s + q, 0)
@@ -609,7 +616,10 @@ export function useOrderExport() {
 
       // ── Items grouped by category ─────────────────────────
       const itemsWithPedido = formData.items.filter(i => (i.lastEntry?.pedidoFinal ?? i.lastEntry?.pedidoSugerido ?? 0) > 0)
+      // Lista maestra (P4e): con la isla en la lista, orden y nombre de la lista de Ricardo (mismo formato).
+      const mpos = (i: any) => (i.isGeneral ? 1e9 : (i.masterCategoryIndex ?? 1e6)) * 1e6 + (i.masterPosition ?? 1e6)
       const produccion = itemsWithPedido.filter(i => (i.category ?? 'Producción') === 'Producción')
+        .sort((a, b) => (formData.master ? mpos(a) - mpos(b) : 0))
       const bodega     = itemsWithPedido.filter(i => i.category === 'Bodega')
 
       let currentRow = 4
@@ -629,7 +639,7 @@ export function useOrderExport() {
           const stockHoy  = item.lastEntry?.stockFinal  ?? '—'
           const objMañana = item.stockObjectiveTomorrow  ?? '—'
 
-          wsData.push([item.productName, item.unit, pedido, stockHoy, objMañana, ''])
+          wsData.push([(formData.master && item.masterName) || item.productName, item.unit, pedido, stockHoy, objMañana, ''])
 
           for (let c = 0; c <= 5; c++) {
             setStyle(currentRow, c, xlStyle.cell(c === 0 ? 'left' : 'center', c === 2 ? { bold: true, fill: XL.TOTAL_SOFT } : {}))

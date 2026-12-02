@@ -2,7 +2,7 @@
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import productService from '@/services/product.service';
-import { posRestockService } from '@/services/pos-restock.service';
+import { posRestockService, type MasterConfigAvailable } from '@/services/pos-restock.service';
 import type { RestockProduct } from '@/views/pos/composables/useRestockModal';
 import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 
@@ -32,10 +32,17 @@ const categoryOptions = [
 
 let debounceTimer: ReturnType<typeof setTimeout>;
 
+// Lista maestra (P3h): con la isla encendida, el buscador solo ofrece productos activos de la lista de Ricardo.
+const masterAvailable = ref<MasterConfigAvailable[] | null>(null);
+
 const fetchLocalObjectives = async () => {
   try {
-    const objectives = await posRestockService.getRestockConfiguration(props.branch);
+    const [objectives, master] = await Promise.all([
+      posRestockService.getRestockConfiguration(props.branch),
+      posRestockService.getMasterConfig(props.branch),
+    ]);
     localObjectives.value = objectives;
+    masterAvailable.value = master.on ? master.available : null;
   } catch (err) {
     console.error('Error fetching local objectives:', err);
   }
@@ -58,8 +65,27 @@ const filteredLocalItems = computed(() => {
   );
 });
 
+const normalize = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
 const searchProducts = async (query: string) => {
   const q = query.trim();
+  if (masterAvailable.value) {
+    const nq = normalize(q);
+    searchResults.value = nq.length < 2
+      ? []
+      : masterAvailable.value
+          .filter(p => normalize(p.name).includes(nq) || normalize(p.code).includes(nq))
+          .slice(0, 8)
+          .map(p => ({
+            id: p.contificoId,
+            contificoId: p.contificoId,
+            nombre: p.name,
+            storeName: p.contificoName,
+            categoria_nombre: `${p.code} · ${p.category}`,
+            master: p,
+          }) as any);
+    return;
+  }
   if (!q || q.length < 3) { // Contifico catalog requires more precision
     searchResults.value = [];
     return;
@@ -96,9 +122,12 @@ const goToManagement = () => {
 
 const selectProduct = async (product: RestockProduct) => {
   try {
+    // Lista maestra: se guarda con el nombre de Contífico (como siempre); el de Ricardo solo se muestra.
+    const storeName = product.storeName || product.nombre;
+    const m = (product as any).master as MasterConfigAvailable | undefined;
     const payload = {
       branch: props.branch,
-      productName: product.nombre,
+      productName: storeName,
       unit: product.unidad || 'UND',
       contificoId: product.id,
       isGeneral: false,
@@ -108,10 +137,11 @@ const selectProduct = async (product: RestockProduct) => {
     await posRestockService.upsertObjective(payload);
 
     emit('add', {
-      productName: product.nombre,
+      productName: storeName,
       unit: product.unidad || 'UND',
       isGeneral: false,
-      category: category.value
+      category: category.value,
+      ...(m ? { masterName: m.name, code: m.code, masterCategory: m.category, masterCategoryIndex: m.categoryIndex, masterPosition: m.position, masterActive: true } : {}),
     });
 
     resetForm();
@@ -215,7 +245,7 @@ const startManual = () => {
 
         <!-- Section: Catalog Search (Contifico) -->
         <div v-if="searchResults.length > 0" class="dropdown-section catalog-results">
-           <div class="section-header">Resultados nuevos (Contifico)</div>
+           <div class="section-header">{{ masterAvailable ? 'Lista de producción' : 'Resultados nuevos (Contifico)' }}</div>
            <div 
             v-for="p in searchResults" 
             :key="p.id" 

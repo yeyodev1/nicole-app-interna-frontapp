@@ -28,7 +28,7 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 const visible = computed(() =>
   items.value
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !search.value || norm(item.productName).includes(norm(search.value)))
+    .filter(({ item }) => !search.value || norm(item.productName).includes(norm(search.value)) || norm((item as any).masterName || '').includes(norm(search.value)))
 )
 const totalUnits = computed(() => items.value.reduce((s, i) => s + (Number(i.quantity) || 0), 0))
 
@@ -148,7 +148,7 @@ const fmtDate = (iso?: string) =>
           <span></span>
         </div>
         <div v-for="{ item, index } in visible" :key="item.productName" class="inv-row">
-          <span class="inv-name">{{ item.productName }}</span>
+          <span class="inv-name">{{ (item as any).masterName || item.productName }}<small v-if="(item as any).code" class="inv-code"> {{ (item as any).code }}</small></span>
           <span class="inv-unit">{{ item.unit }}</span>
           <input v-model.number="item.quantity" type="number" min="0" step="1" inputmode="numeric" class="inv-qty" placeholder="Sin reporte" />
           <button class="inv-remove" title="Quitar" @click="removeProduct(index)">
@@ -182,6 +182,7 @@ const fmtDate = (iso?: string) =>
 </template>
 
 <style scoped lang="scss">
+.inv-code { font-size: 0.72rem; color: #64748b; font-weight: 600; margin-left: 6px; }
 .inv-page {
   padding: 1.75rem 1.25rem 4rem;
   max-width: 1180px;

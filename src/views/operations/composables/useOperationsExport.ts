@@ -1,7 +1,7 @@
 import { ref } from 'vue';
 // @ts-ignore
 import XLSX from 'xlsx-js-style';
-import { diferenciasSeparadas, type OpsBranch } from './useOperationsReport';
+import { diferenciasSeparadas, gruposMaestros, type OpsBranch } from './useOperationsReport';
 import type { AnomalyNote } from '@/services/pos-restock.service';
 import { XL, styleSimpleTable } from '@/utils/excelTheme';
 
@@ -19,14 +19,16 @@ export function useOperationsExport() {
     try {
       const wb = XLSX.utils.book_new();
 
-      const HEAD = ['Producto', 'Categoría (Contífico)', 'Stock inicial', 'Recibido', 'Sin OK', 'Venta isla', 'Venta en combo o fuera de isla', 'Vendido total', 'Bajas', 'Debería quedar', 'Quedó (isla)', 'Diferencia', 'Pedido (cierre anterior)', 'Información incompleta'];
+      const HEAD = ['Producto', 'Categoría', 'Stock inicial', 'Recibido', 'Sin OK', 'Venta isla', 'Venta en combo o fuera de isla', 'Vendido total', 'Bajas', 'Debería quedar', 'Quedó (isla)', 'Diferencia', 'Pedido (cierre anterior)', 'Información incompleta'];
 
       for (const b of branches) {
         const rows: any[][] = [HEAD];
-        for (const p of b.products) {
+        // Lista maestra (P4b): mismo orden que Detalle del Día (lista de Ricardo, sin suministros); mismo formato.
+        const lista = b.master ? gruposMaestros(b.products).flatMap(g => g.items) : b.products;
+        for (const p of lista) {
           rows.push([
-            p.name,
-            p.categoria || '',
+            p.masterName || p.name,
+            p.masterCategory || p.categoria || '',
             p.inicial ?? '—',
             p.recibido || 0,
             p.recibidoSinOk || 0,
@@ -74,10 +76,10 @@ export function useOperationsExport() {
       }
 
       // Hoja de bajas con motivos
-      const bajasRows: any[][] = [['Sucursal', 'Producto', 'Categoría (Contífico)', 'Cantidad', 'Motivo', 'Tipo']];
+      const bajasRows: any[][] = [['Sucursal', 'Producto', 'Categoría', 'Cantidad', 'Motivo', 'Tipo']];
       for (const b of branches) {
         for (const l of b.losses) {
-          bajasRows.push([b.branch, l.productName, (l as any).categoria || '', l.quantity, l.reason, l.category]);
+          bajasRows.push([b.branch, l.masterName || l.productName, l.masterCategory || (l as any).categoria || '', l.quantity, l.reason, l.category]);
         }
       }
       if (bajasRows.length > 1) {

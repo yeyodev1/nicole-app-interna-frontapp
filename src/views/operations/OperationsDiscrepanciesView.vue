@@ -11,6 +11,7 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 const filtered = computed(() =>
   discrepancies.value.filter(d => !search.value
     || norm(d.name).includes(norm(search.value))
+    || norm((d as any).masterName || '').includes(norm(search.value))
     || norm(d.branch).includes(norm(search.value))
     || norm((d as any).categoria || '').includes(norm(search.value)))
 );
@@ -76,8 +77,8 @@ const hasNegativeCierre = computed(() =>
           <tbody>
             <tr v-for="(d, i) in filtered" :key="i">
               <td class="t-left pname">
-                {{ d.name }}
-                <span v-if="d.categoria" class="cat-chip">{{ d.categoria }}</span>
+                {{ (d as any).masterName || d.name }}
+                <span v-if="(d as any).masterCategory || d.categoria" class="cat-chip">{{ (d as any).masterCategory || d.categoria }}</span>
               </td>
               <td class="t-left branch"><i class="fa-solid fa-store"></i> {{ d.branch }}</td>
               <td>{{ d.inicial ?? '—' }}</td>
