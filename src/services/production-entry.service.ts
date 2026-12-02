@@ -7,6 +7,9 @@ export interface ProductionCatalogItem {
   code: string // código de Contífico
   name: string
   category: string
+  /** Porción de una torta entera: código del entero y cuántas porciones rinde (la tablet no ofrece enteros). */
+  whole?: string
+  portions?: number
 }
 
 export interface ProductionTabletData {

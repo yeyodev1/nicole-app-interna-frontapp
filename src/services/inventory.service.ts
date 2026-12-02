@@ -59,6 +59,8 @@ export interface InventoryCatalog {
   updatedAt?: string | null
   /** Ficha aparte por código de Producto terminado (lista maestra P1a). Sin ficha = activo y no entero. */
   productMeta?: InventoryProductMeta[]
+  /** Tortas enteras → su porción. En la toma no se ofrecen enteros: se cuentan como porciones. */
+  wholeLinks?: Array<{ whole: string; portion: string; portions: number }>
 }
 
 export interface InventoryCountItem {
