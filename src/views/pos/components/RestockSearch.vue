@@ -5,7 +5,9 @@ import type { RestockProduct } from '@/views/pos/composables/useRestockModal';
 const props = defineProps({
   query: { type: String, required: true },
   results: { type: Array as PropType<RestockProduct[]>, default: () => [] },
-  isLoading: { type: Boolean, default: false }
+  isLoading: { type: Boolean, default: false },
+  // Lista maestra (P3g): busca en la lista de producción de Ricardo
+  master: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['update:query', 'select']);
@@ -24,7 +26,7 @@ const handleInput = (event: Event) => {
         type="text" 
         :value="query"
         @input="handleInput"
-        placeholder="Buscar producto..."
+        :placeholder="master ? 'Buscar en la lista de producción...' : 'Buscar producto...'"
         class="search-input"
         autofocus
       />
@@ -43,13 +45,21 @@ const handleInput = (event: Event) => {
       </div>
     </div>
 
-    <div v-else-if="query.length >= 3 && !isLoading" class="no-results">
+    <div v-else-if="query.length >= (master ? 2 : 3) && !isLoading" class="no-results">
       <p>No se encontraron productos</p>
+      <p v-if="master" class="master-hint">Solo salen los productos activos de la lista de producción que esta isla aún no tiene. Si falta uno, pídelo al Jefe de Operaciones; si no se produce en planta, agrégalo como suministro.</p>
     </div>
+    <p v-else-if="master && query.length < 2" class="master-hint">Lista de producción: escribe el nombre o el código.</p>
   </div>
 </template>
 
 <style lang="scss" scoped>
+.master-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+
 .search-container {
   display: flex;
   flex-direction: column;

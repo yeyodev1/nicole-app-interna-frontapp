@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { posRestockService, type WeeklyObjectives } from '@/services/pos-restock.service';
+import { posRestockService, type WeeklyObjectives, type MasterConfig, type MasterConfigProduct } from '@/services/pos-restock.service';
 import RestockProductSearchModal from './components/RestockProductSearchModal.vue';
 import RestockDeleteModal from './components/RestockDeleteModal.vue';
 import SearchableSelect from '@/components/ui/SearchableSelect.vue';
@@ -25,6 +25,41 @@ const { branchNames, load: loadBranches } = useBranches()
 const branch = ref('')
 const branchOptions = computed(() => branchNames.value.map(b => ({ value: b, label: b })));
 const products = ref<ProductConfig[]>([]);
+// Lista maestra (P3g): con el interruptor de la isla encendido, la tabla sigue la lista de Ricardo.
+const master = ref<MasterConfig>({ on: false });
+
+interface MasterRow { cfg: ProductConfig; info: MasterConfigProduct }
+interface MasterGroup { name: string; kind: 'list' | 'outside' | 'supply'; rows: MasterRow[] }
+const masterGroups = computed<MasterGroup[]>(() => {
+  const m = master.value;
+  if (!m.on) return [];
+  const byName = new Map(products.value.map(p => [p.productName, p]));
+  const groups: MasterGroup[] = [];
+  const groupFor = (name: string, kind: MasterGroup['kind']) => {
+    let g = groups.find(x => x.name === name && x.kind === kind);
+    if (!g) { g = { name, kind, rows: [] }; groups.push(g); }
+    return g;
+  };
+  const seen = new Set<string>();
+  for (const info of m.products) {
+    const cfg = byName.get(info.productName);
+    if (!cfg) continue;
+    seen.add(info.productName);
+    const kind = info.supply ? 'supply' : info.inList ? 'list' : 'outside';
+    groupFor(info.supply ? 'Suministros' : info.inList ? info.category : 'Fuera de la lista', kind).rows.push({ cfg, info });
+  }
+  // Lo que no vino en la respuesta de la lista (por ejemplo, recién agregado): al final, sin perderse.
+  for (const cfg of products.value) {
+    if (seen.has(cfg.productName)) continue;
+    groupFor(cfg.isGeneral ? 'Suministros' : 'Fuera de la lista', cfg.isGeneral ? 'supply' : 'outside').rows.push({
+      cfg,
+      info: { productName: cfg.productName, code: null, name: cfg.productName, category: '', inList: false, supply: cfg.isGeneral, active: true },
+    });
+  }
+  const rank = (g: MasterGroup) => (g.kind === 'list' ? 0 : g.kind === 'outside' ? 1 : 2);
+  return groups.sort((a, b) => rank(a) - rank(b));
+});
+const masterAvailable = computed(() => (master.value.on ? master.value.available : null));
 const isLoading = ref(false);
 const showModal = ref(false);
 const showDeleteModal = ref(false);
@@ -46,7 +81,11 @@ const weekDays = [
 const fetchConfiguration = async () => {
   isLoading.value = true;
   try {
-    const data = await posRestockService.getRestockConfiguration(branch.value);
+    const [data, masterConfig] = await Promise.all([
+      posRestockService.getRestockConfiguration(branch.value),
+      posRestockService.getMasterConfig(branch.value),
+    ]);
+    master.value = masterConfig;
     // Ensure we map the ID correctly if available in service response, defaulting to mock if strictly needed
     // Assuming data has contificoId or id
     products.value = data.map((p: any) => ({
@@ -160,6 +199,11 @@ watch(branch, () => {
          </div>
          <div class="context-tag">ACTIVO</div>
        </div>
+       <p v-if="master.on" class="master-note">
+         <i class="fa-solid fa-list-check"></i>
+         Esta isla usa la <b>lista de producción</b>: los productos salen con el nombre, el código y el orden de la lista.
+         Lo que no está en la lista queda en "Fuera de la lista" (no se borra).
+       </p>
 
        <RestockProductSearchModal 
             v-if="showModal"
@@ -175,6 +219,7 @@ watch(branch, () => {
               category: editingProduct.category === 'Bodega' ? 'Bodega' : 'Producción'
             } as any : undefined"
             :initial-objectives="editingProduct?.objectives"
+            :master-products="editingProduct ? null : masterAvailable"
             @close="showModal = false"
             @success="fetchConfiguration"
             @notify="handleNotification"
@@ -203,7 +248,45 @@ watch(branch, () => {
                           <th class="col-actions">Acciones</th>
                       </tr>
                   </thead>
-                  <tbody>
+                  <!-- Lista maestra (P3g): agrupada y ordenada como la lista de Ricardo -->
+                  <tbody v-if="master.on">
+                    <template v-for="group in masterGroups" :key="group.kind + group.name">
+                      <tr class="group-row" :class="group.kind">
+                        <td :colspan="weekDays.length + 2">{{ group.name }} <span class="group-count">{{ group.rows.length }}</span></td>
+                      </tr>
+                      <tr v-for="{ cfg: product, info } in group.rows" :key="product.productName">
+                          <td class="cell-product">
+                              <div class="name-row">
+                                <span class="name">{{ info.name }}</span>
+                                <span v-if="product.isGeneral" class="general-badge">SUMINISTRO</span>
+                                <span class="dest-badge" :class="product.category.toLowerCase()">{{ product.category }}</span>
+                                <span v-if="!info.supply && !info.active" class="off-badge">DESACTIVADO EN LA LISTA</span>
+                              </div>
+                              <span class="unit">
+                                <template v-if="info.code">{{ info.code }} · </template>{{ product.unit }}
+                                <template v-if="info.name !== product.productName"> · en el cierre: {{ product.productName }}</template>
+                              </span>
+                          </td>
+                           <td v-for="day in weekDays" :key="day.key" class="cell-value">
+                               <template v-if="!product.isGeneral || product.requiresMinimum">
+                                 <span :class="{ 'zero': product.objectives[day.key as keyof WeeklyObjectives] === 0 }">
+                                   {{ product.objectives[day.key as keyof WeeklyObjectives] }}
+                                 </span>
+                               </template>
+                               <span v-else class="na-placeholder">-</span>
+                           </td>
+                          <td class="cell-actions">
+                              <button class="btn-icon edit" @click="handleEdit(product)" title="Editar">
+                                <i class="fa-solid fa-pen"></i>
+                              </button>
+                              <button class="btn-icon delete" @click="initiateDelete(product)" title="Eliminar">
+                                <i class="fa-solid fa-trash"></i>
+                              </button>
+                          </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                  <tbody v-else>
                       <tr v-for="product in products" :key="product.productName">
                           <td class="cell-product">
                               <div class="name-row">
@@ -241,6 +324,41 @@ watch(branch, () => {
 </template>
 
 <style lang="scss" scoped>
+/* Lista maestra (P3g) */
+.master-note {
+  margin: -0.5rem 0 1.25rem;
+  font-size: 0.88rem;
+  color: #475569;
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  .fa-list-check { color: #A855F7; }
+}
+.group-row td {
+  background: #faf5ff;
+  color: #6b21a8;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.55rem 1rem;
+}
+.group-row.supply td { background: #eef2ff; color: #4338ca; }
+.group-row.outside td { background: #fffbeb; color: #92400e; }
+.group-count {
+  margin-left: 6px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+.off-badge {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
 $primary-color: #A855F7;
 $text-color: #1e293b;
 $bg-light: #f8fafc;

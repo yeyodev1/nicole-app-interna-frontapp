@@ -143,6 +143,27 @@ export interface InitialInventory {
   suggestedFromClosing?: boolean
 }
 
+/** Configuración Stock con la lista maestra de Ricardo (P3g). `on: false` = la isla sigue como hoy. */
+export interface MasterConfigProduct {
+  productName: string; // nombre guardado (llave del cierre): no cambia
+  code: string | null;
+  name: string; // nombre de la lista de Ricardo (o de Contífico si está fuera de la lista)
+  category: string;
+  inList: boolean;
+  supply: boolean;
+  active: boolean;
+}
+export interface MasterConfigAvailable {
+  code: string;
+  name: string;
+  category: string;
+  contificoId: string;
+  contificoName: string;
+}
+export type MasterConfig =
+  | { on: false }
+  | { on: true; company: string; categories: string[]; products: MasterConfigProduct[]; available: MasterConfigAvailable[] };
+
 class POSRestockService extends APIBase {
   /** Inventario inicial de una sucursal y día (si no existe, borrador sugerido). */
   async getInitialInventory(branch: string, date: string): Promise<InitialInventory> {
@@ -194,6 +215,16 @@ class POSRestockService extends APIBase {
   async getRestockConfiguration(branch: string): Promise<any[]> {
     const { data } = await this.get<any>('pos/restock/objectives', undefined, { params: { branch } });
     return data.data || [];
+  }
+
+  /** Lista maestra P3g: si la isla tiene encendido el interruptor, su configuración con la lista de Ricardo. */
+  async getMasterConfig(branch: string): Promise<MasterConfig> {
+    try {
+      const { data } = await this.get<any>('pos/restock/master-config', undefined, { params: { branch } });
+      return (data?.data as MasterConfig) || { on: false };
+    } catch {
+      return { on: false };
+    }
   }
 
   async upsertObjective(payload: any): Promise<void> {

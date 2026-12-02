@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type PropType, toRef, computed } from 'vue';
-import type { WeeklyObjectives } from '@/services/pos-restock.service';
+import type { WeeklyObjectives, MasterConfigAvailable } from '@/services/pos-restock.service';
 import { useRestockModal, type RestockProduct } from '@/views/pos/composables/useRestockModal';
 import RestockSearch from './RestockSearch.vue';
 import SearchableSelect from '@/components/ui/SearchableSelect.vue';
@@ -8,7 +8,9 @@ import SearchableSelect from '@/components/ui/SearchableSelect.vue';
 const props = defineProps({
   branch: { type: String, required: true },
   initialProduct: { type: Object as PropType<RestockProduct>, default: null },
-  initialObjectives: { type: Object as PropType<WeeklyObjectives>, default: null }
+  initialObjectives: { type: Object as PropType<WeeklyObjectives>, default: null },
+  // Lista maestra (P3g): con la isla encendida, se busca solo en la lista de Ricardo
+  masterProducts: { type: Array as PropType<MasterConfigAvailable[] | null>, default: null }
 });
 
 const emit = defineEmits(['close', 'success']);
@@ -34,7 +36,8 @@ const {
 } = useRestockModal({
   branch: branchRef,
   initialProduct: props.initialProduct,
-  initialObjectives: props.initialObjectives
+  initialObjectives: props.initialObjectives,
+  masterProducts: toRef(props, 'masterProducts')
 });
 
 const categoryOptions = [
@@ -96,6 +99,7 @@ const handleSave = async () => {
             :query="searchQuery"
             :results="searchResults"
             :is-loading="isLoading"
+            :master="!!masterProducts"
             @update:query="handleSearchInput"
             @select="selectProduct"
           />
