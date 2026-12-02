@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { resolveMaster, listNameOf } from '@/composables/useMasterList'
 import type { POSOrder } from '@/services/pos.service'
 import { formatECT } from '@/utils/dateUtils'
 import { useOrderHelpers } from '@/composables/useOrderHelpers'
@@ -25,6 +26,10 @@ const isRestock = computed(() =>
 const roundLabel = computed(() => (isRestock.value && props.order.comments) ? props.order.comments : '')
 
 // La app ya emitió la factura: la cajera solo entrega, no factura en caja.
+// Lista maestra (P4l): nombre de la lista de Ricardo para mostrar (lo que se guarda no cambia).
+const queryOf = (p: any) => ({ name: p.name, contificoId: p.contifico_id, company: (props.order as any).contificoSource })
+watch(() => props.order, o => { resolveMaster(((o as any)?.products || []).map(queryOf)) }, { immediate: true })
+const shownName = (p: any) => listNameOf(queryOf(p)) || p.name
 const appInvoiced = computed(() => props.order.invoiceStatus === 'PROCESSED')
 const appInvoiceNumber = computed(() => props.order.invoiceInfo?.documento || '')
 </script>
@@ -83,7 +88,7 @@ const appInvoiceNumber = computed(() => props.order.invoiceInfo?.documento || ''
         <div class="products-list">
           <div v-for="p in order.products" :key="p._id" class="product-item">
             <span class="qty">{{ p.quantity }}x</span>
-            <span class="name">{{ p.name }}</span>
+            <span class="name">{{ shownName(p) }}</span>
           </div>
         </div>
       </div>
