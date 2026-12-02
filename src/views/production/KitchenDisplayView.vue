@@ -8,6 +8,10 @@ interface KitchenItem {
   quantity: number
   category: string
   isDelayed: boolean
+  // Lista maestra (P4a): la fila es un código de la lista de Ricardo; grupos y orden de la lista
+  key: string
+  categoryIndex?: number
+  position?: number
 }
 
 const items = ref<KitchenItem[]>([])
@@ -30,6 +34,22 @@ const CATEGORY_ORDER = [
 ]
 
 const groupedItems = computed(() => {
+  // Lista maestra (P4a): grupos y orden de la lista de Ricardo; "Fuera de la lista" y Suministros al final.
+  if (items.value.some(i => i.categoryIndex !== undefined)) {
+    const byCat = new Map<string, { name: string; list: KitchenItem[]; rank: number }>()
+    for (const item of items.value) {
+      const cat = item.category || 'Otros'
+      const g = byCat.get(cat) || { name: cat, list: [], rank: item.categoryIndex ?? 1e9 }
+      g.rank = Math.min(g.rank, item.categoryIndex ?? 1e9)
+      g.list.push(item)
+      byCat.set(cat, g)
+    }
+    const pos = (i: KitchenItem) => i.position ?? Number.MAX_SAFE_INTEGER
+    return [...byCat.values()]
+      .sort((a, b) => a.rank - b.rank)
+      .map(g => ({ name: g.name, list: g.list.sort((a, b) => pos(a) - pos(b) || a.name.localeCompare(b.name, 'es')) }))
+  }
+
   const groups: Record<string, KitchenItem[]> = {}
   items.value.forEach(item => {
     const cat = item.category || 'Otros'
@@ -61,7 +81,9 @@ const processBucket = (raw: any[], isDelayed: boolean): KitchenItem[] => {
         name: group._id as string,
         quantity: pending,
         category: group.category || 'Otros',
-        isDelayed
+        isDelayed,
+        key: `${group.code || group._id}|${group.category || ''}`,
+        ...(group.categoryIndex !== undefined ? { categoryIndex: group.categoryIndex, position: group.position } : {}),
       }
     })
     .filter(Boolean) as KitchenItem[]
@@ -70,8 +92,8 @@ const processBucket = (raw: any[], isDelayed: boolean): KitchenItem[] => {
 const fetchData = async () => {
   try {
     const [delayedRes, todayRes] = await Promise.all([
-      ProductionService.getSummary('delayed'),
-      ProductionService.getSummary('today')
+      ProductionService.getSummary('delayed', undefined, true),
+      ProductionService.getSummary('today', undefined, true)
     ])
 
     const delayed = processBucket((delayedRes as any)?.delayed ?? [], true)
@@ -80,12 +102,12 @@ const fetchData = async () => {
     // Merge: if same product appears in both, sum quantities
     const merged: Record<string, KitchenItem> = {}
     ;[...delayed, ...today].forEach(item => {
-      const existing = merged[item.name]
+      const existing = merged[item.key]
       if (existing) {
         existing.quantity += item.quantity
         if (item.isDelayed) existing.isDelayed = true
       } else {
-        merged[item.name] = { ...item }
+        merged[item.key] = { ...item }
       }
     })
 
@@ -196,7 +218,7 @@ onUnmounted(() => {
           <div class="items-list">
             <div
               v-for="item in group.list"
-              :key="item.name"
+              :key="item.key"
               class="item-row"
               :class="{ 'item-delayed': item.isDelayed }"
             >
