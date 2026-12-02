@@ -76,6 +76,13 @@ export async function resolveMaster(items: MasterQuery[]): Promise<boolean> {
   }
 }
 
+/** Nombre de la lista de Ricardo para MOSTRAR (solo si el producto está en la lista); si no, undefined. */
+export function listNameOf(q: MasterQuery): string | undefined {
+  void masterVersion.value
+  const info = masterOf(q)
+  return info && info.inList && !info.supply ? info.name : undefined
+}
+
 /** Compara dos productos por el orden de la lista (grupo, posición, nombre). */
 export const compareMasterInfo = (a: MasterInfo, b: MasterInfo) =>
   a.groupIndex - b.groupIndex || a.position - b.position || a.name.localeCompare(b.name, 'es')
