@@ -9,6 +9,7 @@ import {
   type InventoryProductMeta,
   type CatalogDifferences,
   type CatalogDifference,
+  type MasterSwitchState,
 } from '@/services/inventory.service'
 
 /**
@@ -325,7 +326,38 @@ onBeforeRouteLeave(() => {
 })
 
 // ---- Revisar diferencias (lista maestra P1e, solo lectura) ----
-const view = ref<'productos' | 'diferencias'>('productos')
+const view = ref<'productos' | 'diferencias' | 'islas'>('productos')
+
+// ---- Lista en las islas (lista maestra P3h): interruptor por isla ----
+const islands = ref<MasterSwitchState | null>(null)
+const islandsLoading = ref(false)
+const islandsError = ref('')
+const switching = ref('')
+async function loadIslands() {
+  islandsLoading.value = true
+  islandsError.value = ''
+  try {
+    islands.value = await inventoryService.getMasterSwitch(company.value)
+  } catch (e: any) {
+    islandsError.value = e?.message || 'No se pudo leer el estado de las islas.'
+  } finally {
+    islandsLoading.value = false
+  }
+}
+async function toggleIsland(branch: string, on: boolean) {
+  switching.value = branch
+  islandsError.value = ''
+  try {
+    islands.value = await inventoryService.setMasterSwitch({ company: company.value, branch, on })
+  } catch (e: any) {
+    islandsError.value = e?.message || 'No se pudo cambiar la isla.'
+  } finally {
+    switching.value = ''
+  }
+}
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })
+watch(view, v => { if (v === 'islas') loadIslands() })
+watch(company, () => { islands.value = null; if (view.value === 'islas') loadIslands() })
 const diffs = ref<CatalogDifferences | null>(null)
 const diffsLoading = ref(false)
 const diffsError = ref('')
@@ -401,9 +433,51 @@ onMounted(load)
       <button :class="{ sel: view === 'diferencias' }" @click="view = 'diferencias'">
         Revisar diferencias<span v-if="diffs?.pending.length" class="dcount">{{ diffs.pending.length }}</span>
       </button>
+      <button :class="{ sel: view === 'islas' }" @click="view = 'islas'">Lista en las islas</button>
     </div>
 
-    <section v-if="view === 'diferencias'" class="panel">
+    <section v-if="view === 'islas'" class="panel">
+      <h2>Lista en las islas · Producto terminado</h2>
+      <p class="sub" style="margin: 0">
+        Con la isla encendida, su <b>Configuración Stock</b> y su <b>Cierre de Producción</b> muestran los productos con el
+        nombre, el código y el orden de tu lista. Lo que la isla tiene y no está en la lista sale en "Fuera de la lista":
+        no se borra nada y los nombres guardados no cambian. Para encender una isla, <b>Revisar diferencias</b> debe estar
+        en cero para ella. Enciende una isla al empezar el día, revísala al día siguiente y después la otra.
+        Si algo no cuadra, apágala: la isla vuelve a como estaba.
+      </p>
+      <div v-if="islandsLoading" class="muted">Cargando…</div>
+      <p v-if="islandsError" class="error">{{ islandsError }}</p>
+      <template v-if="islands">
+        <div v-if="!islands.islands.length" class="muted">Esta empresa no tiene islas activas.</div>
+        <div v-else class="tbl-wrap">
+          <table>
+            <thead><tr><th>Isla</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="i in islands.islands" :key="i.branch">
+                <td><b>{{ i.branch }}</b></td>
+                <td><span class="pill" :class="i.on ? 'closed' : 'locked'">{{ i.on ? 'Usa la lista' : 'Como antes' }}</span></td>
+                <td>
+                  <button v-if="!i.on" class="btn sm" :disabled="switching === i.branch" @click="toggleIsland(i.branch, true)">
+                    {{ switching === i.branch ? 'Revisando…' : 'Encender' }}
+                  </button>
+                  <button v-else class="btn sm ghost" :disabled="switching === i.branch" @click="toggleIsland(i.branch, false)">Apagar</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <details v-if="islands.history.length">
+          <summary>Historial</summary>
+          <ul class="marked">
+            <li v-for="(h, n) in islands.history" :key="n">
+              {{ fmtWhen(h.at) }} · {{ h.branch }} · {{ h.on ? 'encendida' : 'apagada' }} <span class="muted">por {{ h.by }}</span>
+            </li>
+          </ul>
+        </details>
+      </template>
+    </section>
+
+    <section v-else-if="view === 'diferencias'" class="panel">
       <h2>Revisar diferencias · Producto terminado</h2>
       <p class="sub" style="margin: 0">
         Productos que las islas tienen configurados como Producción (sin suministros) o que se vendieron en los últimos

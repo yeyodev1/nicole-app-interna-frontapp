@@ -124,7 +124,7 @@ Scripts para operaciones masivas sobre facturas históricas. Ejecutar desde `nic
 
 ### Lista maestra de producto terminado (Operaciones, 30/11/2026)
 
-La lista de Ajustes generales (Producto terminado) es la única lista de producto terminado; se enciende isla por isla (interruptor en el back). Configuración Stock (P3g): `posRestockService.getMasterConfig(branch)`; con `on: true` la tabla se agrupa y ordena como la lista (código bajo el nombre, "Fuera de la lista", suministros aparte) y "Agregar Producto" busca solo en `available` (se guarda con el nombre y el id de Contífico, como siempre). Con `on: false` todo queda como antes. El nombre guardado (`productName`) nunca cambia.
+La lista de Ajustes generales (Producto terminado) es la única lista de producto terminado; se enciende isla por isla (interruptor en el back). Configuración Stock (P3g): `posRestockService.getMasterConfig(branch)`; con `on: true` la tabla se agrupa y ordena como la lista (código bajo el nombre, "Fuera de la lista", suministros aparte) y "Agregar Producto" busca solo en `available` (se guarda con el nombre y el id de Contífico, como siempre). Con `on: false` todo queda como antes. El nombre guardado (`productName`) nunca cambia. Cierre de Producción (P3h): con `formData.master`, `useDailyClosing` agrupa y ordena por la lista (Fuera de la lista y Suministros al final) y la fila muestra `masterName` + código; la venta del día se sigue cruzando por `productName`. `RestockQuickAdd` busca solo en la lista con la isla encendida. Ajustes generales › "Lista en las islas": encender/apagar por isla (`inventoryService.setMasterSwitch`).
 
 ### Key Patterns
 

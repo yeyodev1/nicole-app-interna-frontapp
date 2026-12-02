@@ -26,6 +26,14 @@ export interface RestockItem {
   category?: 'Producción' | 'Bodega';
   /** Categoría del producto tal cual Contífico (null = suministro o sin categoría). */
   contificoCategory?: string | null;
+  /** Lista maestra (P3h), solo con la isla encendida: nombre, categoría y orden de la lista de Ricardo. */
+  code?: string | null;
+  masterName?: string;
+  masterCategory?: string;
+  masterCategoryIndex?: number;
+  masterPosition?: number;
+  masterInList?: boolean;
+  masterActive?: boolean;
   stockObjectiveTomorrow: number;
   stockObjectiveToday: number;
   lastEntry?: {
@@ -44,6 +52,8 @@ export interface DailyFormData {
   targetDate: string;
   items: RestockItem[];
   upcomingOrders?: any[];
+  /** Lista maestra (P3h): true = la isla usa la lista de Ricardo para mostrar y agrupar. */
+  master?: boolean;
 }
 
 /** Venta del día según Contífico (porciones vendidas por producto). */
@@ -157,6 +167,8 @@ export interface MasterConfigAvailable {
   code: string;
   name: string;
   category: string;
+  categoryIndex: number;
+  position: number;
   contificoId: string;
   contificoName: string;
 }

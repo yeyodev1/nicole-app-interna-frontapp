@@ -20,6 +20,13 @@ export interface ClosingGroup {
 export interface RestockItemData {
   productName: string;
   contificoName?: string; // Orden 8: nombre que se muestra
+  // Lista maestra (P3h), solo con la isla encendida: nombre, código, grupo y orden de la lista de Ricardo
+  masterName?: string;
+  code?: string | null;
+  masterCategory?: string;
+  masterCategoryIndex?: number;
+  masterPosition?: number;
+  masterActive?: boolean;
   unit: string;
   isGeneral: boolean;
   requiresMinimum: boolean;
@@ -71,6 +78,16 @@ export function useDailyClosing(branch: Ref<string>, closingDate?: Ref<string>) 
         return {
           productName: item.productName,
           contificoName: item.contificoName,
+          ...(data.master && !item.isGeneral
+            ? {
+                masterName: item.masterName,
+                code: item.code ?? null,
+                masterCategory: item.masterCategory,
+                masterCategoryIndex: item.masterCategoryIndex,
+                masterPosition: item.masterPosition,
+                masterActive: item.masterActive,
+              }
+            : {}),
           unit: item.unit,
           isGeneral: item.isGeneral || false,
           requiresMinimum: item.requiresMinimum || false,
@@ -156,8 +173,35 @@ export function useDailyClosing(branch: Ref<string>, closingDate?: Ref<string>) 
   const groupedItems = computed<ClosingGroup[]>(() => {
     const q = norm(searchQuery.value);
     const filtered = q
-      ? formItems.value.filter(i => norm(i.productName).includes(q) || norm(i.contificoName || "").includes(q))
+      ? formItems.value.filter(i => norm(i.productName).includes(q) || norm(i.contificoName || "").includes(q)
+          || norm(i.masterName || "").includes(q) || norm(i.code || "").includes(q))
       : formItems.value;
+
+    // Lista maestra (P3h): grupos y orden de la lista de Ricardo; "Fuera de la lista" y Suministros al final.
+    if (formData.value?.master) {
+      const mgroups = new Map<string, ClosingGroup & { rank: number }>();
+      for (const item of filtered) {
+        const inMaster = !item.isGeneral && item.masterCategory !== undefined;
+        const label = item.isGeneral ? 'Suministros' : (item.masterCategory || 'Fuera de la lista');
+        const key = norm(label);
+        let group = mgroups.get(key);
+        if (!group) {
+          const rank = item.isGeneral ? 1e9 + 1 : inMaster ? (item.masterCategoryIndex ?? 1e9) : 1e9;
+          const icon = item.isGeneral ? 'fa-box-open' : label === 'Fuera de la lista' ? 'fa-circle-question' : 'fa-tag';
+          group = { key, label, icon, items: [], pedidos: 0, rank };
+          mgroups.set(key, group);
+        }
+        group.items.push(item);
+        if (getFinalPedido(item) > 0) group.pedidos++;
+      }
+      const pos = (i: RestockItemData) => i.masterPosition ?? Number.MAX_SAFE_INTEGER;
+      return Array.from(mgroups.values())
+        .sort((a, b) => a.rank - b.rank)
+        .map(({ rank: _rank, ...g }) => ({
+          ...g,
+          items: [...g.items].sort((a, b) => pos(a) - pos(b) || (a.masterName || a.productName).localeCompare(b.masterName || b.productName)),
+        }));
+    }
 
     // Secciones con la categoría tal cual Contífico; los suministros manuales
     // van en su propio grupo y lo sin categoría en "Otros" (al final).
@@ -188,6 +232,9 @@ export function useDailyClosing(branch: Ref<string>, closingDate?: Ref<string>) 
     if (formItems.value.some(i => i.productName === p.productName)) return false;
     formItems.value.unshift({
       productName: p.productName,
+      ...(p.masterName
+        ? { masterName: p.masterName, code: p.code ?? null, masterCategory: p.masterCategory, masterCategoryIndex: p.masterCategoryIndex, masterPosition: p.masterPosition, masterActive: true }
+        : {}),
       unit: p.unit,
       isGeneral: p.isGeneral,
       requiresMinimum: p.requiresMinimum || false,

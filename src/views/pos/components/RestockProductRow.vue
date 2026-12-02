@@ -24,7 +24,8 @@ const isSimpleSupply = () => props.item.isGeneral && !props.item.requiresMinimum
   <div class="product-row" :class="{ 'zero-order': !item.isGeneral && getFinalPedido() === 0, 'is-general': item.isGeneral }">
     <div class="row-header">
       <div class="name-wrap">
-        <span class="product-name">{{ item.contificoName || item.productName }}</span>
+        <span class="product-name">{{ item.masterName || item.contificoName || item.productName }}</span>
+        <span v-if="item.code" class="master-code">{{ item.code }}</span>
         <span class="unit-badge">{{ item.unit }}</span>
         <span v-if="item.isGeneral" class="tag general">SUMINISTRO</span>
         <span class="tag dest" :class="item.category.toLowerCase()">{{ item.category }}</span>
@@ -91,6 +92,13 @@ const isSimpleSupply = () => props.item.isGeneral && !props.item.requiresMinimum
 </template>
 
 <style lang="scss" scoped>
+.master-code {
+  font-size: 0.7rem;
+  color: #64748b;
+  font-weight: 600;
+  margin-left: 6px;
+}
+
 @include restock-fields;
 
 .product-row {
