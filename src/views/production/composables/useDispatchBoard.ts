@@ -46,10 +46,15 @@ export interface BoardProduct {
   // por código (sendName = un nombre real del pedido, de respaldo)
   key?: string
   code?: string | null
+  company?: string // empresa del código (nicole | sucree): el servidor solo reparte en pedidos de esa empresa
   sendName?: string
   groupIndex?: number
   position?: number
 }
+/** Lo que el tablero manda a la pantalla al enviar (una fila o varias en Envío masivo). */
+export interface DispatchSendItem { key: string; name: string; code?: string | null; company?: string | null; label?: string; quantity: number }
+export interface DispatchSend extends DispatchSendItem { local: string }
+
 export interface BoardCategory { name: string; products: BoardProduct[] }
 
 const emptyCell = (): Cell => ({
@@ -145,7 +150,7 @@ export function useDispatchBoard(
     for (const [name, row] of byProduct) {
       if (!cats.has(row.cat)) cats.set(row.cat, [])
       cats.get(row.cat)!.push(row.info
-        ? { name: row.info.name, cells: row.cells, key: row.info.key, code: row.info.code, sendName: row.sendName, groupIndex: row.info.groupIndex, position: row.info.position }
+        ? { name: row.info.name, cells: row.cells, key: row.info.key, code: row.info.code, company: row.info.company, sendName: row.sendName, groupIndex: row.info.groupIndex, position: row.info.position }
         : { name, cells: row.cells })
     }
     // Lista maestra: grupos y orden de la lista de Ricardo; "Fuera de la lista" y suministros al final.

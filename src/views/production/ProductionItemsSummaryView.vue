@@ -4,6 +4,7 @@ import ProductionHistoryPanel from './components/ProductionHistoryPanel.vue'
 import ProductionExportModal from './components/ProductionExportModal.vue'
 import ProductionSummaryHeader from './components/ProductionSummaryHeader.vue'
 import ProductionDispatchBoard from './components/ProductionDispatchBoard.vue'
+import type { DispatchSend, DispatchSendItem } from './composables/useDispatchBoard'
 import { masterUnavailable } from '@/composables/useMasterList'
 import { useRouter } from 'vue-router'
 import ProductionService from '@/services/production.service'
@@ -108,13 +109,21 @@ const sendDate = computed<string | null>(() => {
 const board = ref<InstanceType<typeof ProductionDispatchBoard> | null>(null)
 const sendingKey = ref<string | null>(null)
 
-const handleSend = async (p: { local: string; name: string; code?: string | null; label?: string; quantity: number; key: string }) => {
+// Lista maestra: con código, el servidor reparte entre los productos de reposición con ese código y de esa
+// empresa; sin código (lista no disponible), por nombre como antes.
+const toDispatchItem = (i: DispatchSendItem) => ({
+  name: i.name,
+  quantity: i.quantity,
+  ...(i.code ? { code: i.code, ...(i.company ? { company: i.company } : {}) } : {}),
+})
+
+const handleSend = async (p: DispatchSend) => {
   if (!sendDate.value || sendingKey.value) return
   sendingKey.value = p.key
   const shown = p.label || p.name
   try {
     // Lista maestra (P4d): con código, el servidor reparte entre todos los productos de la reposición con ese código.
-    const res = await ProductionService.registerDispatchProgress(p.local, [{ name: p.name, quantity: p.quantity, ...(p.code ? { code: p.code } : {}) }], sendDate.value)
+    const res = await ProductionService.registerDispatchProgress(p.local, [toDispatchItem(p)], sendDate.value)
     const r = (res?.data || [])[0]
     await fetchSummary(true)
     board.value?.resetDraft(p.key)
@@ -134,12 +143,12 @@ const handleSend = async (p: { local: string; name: string; code?: string | null
 }
 
 // Envío masivo: toda la reposición elegida de un local en un solo registro.
-const handleSendBulk = async (p: { local: string; label: string; key: string; items: { key: string; name: string; code?: string | null; label?: string; quantity: number }[] }) => {
+const handleSendBulk = async (p: { local: string; label: string; key: string; items: DispatchSendItem[] }) => {
   const items = p.items.filter(i => i.quantity > 0)
   if (!sendDate.value || sendingKey.value || !items.length) return
   sendingKey.value = p.key
   try {
-    const res = await ProductionService.registerDispatchProgress(p.local, items.map(i => ({ name: i.name, quantity: i.quantity, ...(i.code ? { code: i.code } : {}) })), sendDate.value)
+    const res = await ProductionService.registerDispatchProgress(p.local, items.map(toDispatchItem), sendDate.value)
     const results: any[] = res?.data || []
     await fetchSummary(true)
     board.value?.bulkDone(items.map(i => i.key))

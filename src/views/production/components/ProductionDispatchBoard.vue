@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, toRef } from 'vue'
-import { useDispatchBoard, type BoardProduct } from '../composables/useDispatchBoard'
+import { useDispatchBoard, type BoardProduct, type DispatchSend, type DispatchSendItem } from '../composables/useDispatchBoard'
 import BulkDispatchModal, { type BulkRow } from './BulkDispatchModal.vue'
 
 /**
@@ -20,8 +20,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'send', payload: { local: string; name: string; code?: string | null; label?: string; quantity: number; key: string }): void
-  (e: 'send-bulk', payload: { local: string; label: string; key: string; items: { key: string; name: string; code?: string | null; label?: string; quantity: number }[] }): void
+  (e: 'send', payload: DispatchSend): void
+  (e: 'send-bulk', payload: { local: string; label: string; key: string; items: DispatchSendItem[] }): void
   (e: 'go-orders'): void
 }>()
 
@@ -71,7 +71,7 @@ const send = (p: BoardProduct) => {
   if (!quantity || !props.sendDate || props.sendingKey) return
   const key = rowKey(filter.value, idOf(p))
   // Se despacha por código (P3a); el nombre real del pedido va de respaldo y `label` es el que se muestra.
-  emit('send', { local: filter.value, name: p.sendName ?? p.name, code: p.code ?? null, label: p.name, quantity, key })
+  emit('send', { local: filter.value, name: p.sendName ?? p.name, code: p.code ?? null, company: p.company ?? null, label: p.name, quantity, key })
 }
 /** Lo llama la pantalla cuando el envío quedó guardado: la casilla vuelve a 0. */
 const resetDraft = (key: string) => { delete drafts.value[key] }
@@ -100,7 +100,7 @@ const onBulkConfirm = (items: { key: string; name: string; quantity: number }[])
   for (const c of visibleCategories.value) for (const p of c.products) byKey.set(rowKey(filter.value, idOf(p)), p)
   const toSend = items.map(i => {
     const p = byKey.get(i.key)
-    return { ...i, name: p?.sendName ?? i.name, code: p?.code ?? null, label: p?.name ?? i.name }
+    return { ...i, name: p?.sendName ?? i.name, code: p?.code ?? null, company: p?.company ?? null, label: p?.name ?? i.name }
   })
   emit('send-bulk', { local: filter.value, label: current.value.label, key: bulkKey.value, items: toSend })
 }
