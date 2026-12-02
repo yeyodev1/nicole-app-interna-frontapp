@@ -10,6 +10,7 @@ import {
   type CatalogDifferences,
   type CatalogDifference,
 } from '@/services/inventory.service'
+import { clearMasterCache } from '@/composables/useMasterList'
 
 /**
  * Ajustes generales (solo el Jefe de Operaciones): el catálogo general de productos por empresa.
@@ -331,6 +332,7 @@ async function save() {
       productMeta: metaPayload(),
       baseUpdatedAt: catalog.value.updatedAt ?? null,
     })
+    clearMasterCache() // la lista cambió: las pantallas vuelven a pedir nombres y orden
     setLoaded(saved)
     saveMsg.value = aviso ? `✓ Cambios guardados. ${aviso}` : '✓ Cambios guardados'
   } catch (e: any) {
