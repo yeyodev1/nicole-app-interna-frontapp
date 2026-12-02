@@ -35,7 +35,7 @@ export function useOrderBreakdown(order: Ref<any>) {
       else if (enviado >= pedido) estado = { label: 'Completo', class: 'ok' };
       else if (enviado > 0) estado = { label: `Faltan ${pedido - enviado}`, class: 'partial' };
 
-      return { name: p.name, pedido, enviado, estado };
+      return { name: p.masterName || p.name, pedido, enviado, estado }; // masterName: nombre de la lista de Ricardo (P4i)
     })
   );
 

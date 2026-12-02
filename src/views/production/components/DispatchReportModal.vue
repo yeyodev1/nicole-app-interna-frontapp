@@ -34,6 +34,7 @@ watch(() => props.isOpen, (val) => {
       return {
         _id: p._id,
         name: p.name,
+        label: (p as any).masterName || p.name, // lista maestra (P4i): solo para mostrar
         quantity: p.quantity,
         alreadySent,
         quantitySent: Math.max(0, p.quantity - alreadySent),
@@ -97,7 +98,7 @@ const handleConfirm = () => {
       <div class="items-list">
         <div v-for="item in items" :key="item._id" class="item-row">
           <div class="item-info">
-            <span class="name">{{ item.name }}</span>
+            <span class="name">{{ (item as any).label || item.name }}</span>
             <div class="metrics">
                 <span class="req">Pedido: {{ item.quantity }}</span>
                 <span class="produced">Enviado: {{ item.alreadySent }}</span>
