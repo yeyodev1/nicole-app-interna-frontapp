@@ -10,6 +10,8 @@ export interface ProductionCatalogItem {
   /** Porción de una torta entera: código del entero y cuántas porciones rinde (la tablet no ofrece enteros). */
   whole?: string
   portions?: number
+  /** Todos los enteros que se registran en esta porción (puede haber más de uno). */
+  wholes?: Array<{ whole: string; portions: number }>
 }
 
 export interface ProductionTabletData {

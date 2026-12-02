@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { portionsText } from '@/utils/wholeCake'
+import WholeCakeHint from '@/components/inventory/WholeCakeHint.vue'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   inventoryService,
@@ -241,25 +241,21 @@ const inactiveCodes = computed(
   () => new Set((catalog.value?.productMeta || []).filter(m => m.active === false).map(m => m.code.trim().toLowerCase())),
 )
 // Tortas enteras (pedido de Operaciones, 30/11/2026): en Producto terminado no se ofrecen; se cuentan como
-// porciones en su porción, que muestra el código del entero (CAKP-012 +CAKE-013). Lo ya contado se sigue viendo.
-const wholeCodes = computed(() => new Set((catalog.value?.wholeLinks || []).map(l => l.whole.trim().toLowerCase())))
-const wholeOfPortion = computed(() => {
-  const m = new Map<string, { whole: string; portions: number }>()
-  for (const l of catalog.value?.wholeLinks || []) if (l.portion && !m.has(l.portion.trim().toLowerCase())) m.set(l.portion.trim().toLowerCase(), { whole: l.whole, portions: l.portions })
-  return m
-})
+// porciones en su porción, que muestra el código de sus enteros (CAKP-012 +CAKE-013). La regla la calcula el
+// servidor (portionWholes / hiddenWholes); aquí no se recalcula. Lo ya contado se sigue viendo.
+const hiddenWholes = computed(() => new Set((catalog.value?.hiddenWholes || []).map(c => c.trim().toLowerCase())))
+const wholesOf = (code: string) => (block.value === 'pt' ? catalog.value?.portionWholes?.[code] || [] : [])
 const codeLabel = (code: string) => {
-  const w = block.value === 'pt' ? wholeOfPortion.value.get(code.trim().toLowerCase()) : undefined
-  return w ? `${code} (+${w.whole})` : code
+  const ws = wholesOf(code)
+  return ws.length ? `${code} (+${ws.map(w => w.whole).join(', ')})` : code
 }
-const portionHint = computed(() => {
-  if (block.value !== 'pt') return ''
-  const names = new Map<string, string>()
-  for (const c of currentBlock.value?.categories || []) for (const p of c.products) names.set(p.code.trim().toLowerCase(), p.name)
-  return portionsText([...wholeOfPortion.value.entries()].filter(([k]) => names.has(k)).map(([k, w]) => ({ name: names.get(k)!, portions: w.portions })))
-})
+const hintItems = computed(() =>
+  block.value !== 'pt'
+    ? []
+    : (currentBlock.value?.categories || []).flatMap(c => c.products).filter(p => wholesOf(p.code).length).map(p => ({ name: p.name, portions: wholesOf(p.code)[0]!.portions })),
+)
 const offered = (p: { code: string }) =>
-  block.value !== 'pt' || (!inactiveCodes.value.has(p.code.trim().toLowerCase()) && !wholeCodes.value.has(p.code.trim().toLowerCase()))
+  block.value !== 'pt' || (!inactiveCodes.value.has(p.code.trim().toLowerCase()) && !hiddenWholes.value.has(p.code.trim().toLowerCase()))
 const productsInCategory = computed(
   () => (currentBlock.value?.categories.find(c => c.name === category.value)?.products || []).filter(offered),
 )
@@ -512,7 +508,7 @@ onBeforeUnmount(flushAll)
               </div>
               <button class="btn" :disabled="!canAdd" @click="addProduct">＋ Agregar</button>
             </div>
-            <p v-if="portionHint" class="porc-hint">{{ portionHint }}</p>
+            <WholeCakeHint :items="hintItems" />
           </div>
 
           <div class="tbl-wrap">
@@ -620,5 +616,4 @@ onBeforeUnmount(flushAll)
 
 <style lang="scss" scoped>
 @use './inventory.scss';
-.porc-hint { margin: 6px 0 0; font-size: .8rem; color: #6d28d9; background: #f3e8ff; border-radius: 8px; padding: 6px 10px; }
 </style>
