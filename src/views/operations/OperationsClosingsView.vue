@@ -46,7 +46,8 @@ const recibidoTexto = (p: OpsProduct) => {
 };
 
 // Orden: Tortas en porciones, Individuales, demás categorías y sin categoría.
-const CATEGORIAS_PRIMERO = ['cakes porcion', 'individual'];
+// P4n: sin categorías fijas; sin lista, por categoría de Contífico y código.
+const CATEGORIAS_PRIMERO: string[] = [];
 const rangoCategoria = (categoria: string | null) => {
   const i = CATEGORIAS_PRIMERO.indexOf(norm(categoria || ''));
   if (i >= 0) return i;
@@ -57,7 +58,7 @@ const ordenados = <T extends { categoria: string | null; codigo?: string | null 
     const ra = rangoCategoria(a.categoria);
     const rb = rangoCategoria(b.categoria);
     if (ra !== rb) return ra - rb;
-    return ra < CATEGORIAS_PRIMERO.length ? (a.codigo || '~').localeCompare(b.codigo || '~') : 0;
+    return (a.categoria || '').localeCompare(b.categoria || '') || (a.codigo || '~').localeCompare(b.codigo || '~');
   });
 
 // Lista maestra (P4b): con `master`, grupos y orden de la lista de Ricardo (sin suministros); si no, como antes.

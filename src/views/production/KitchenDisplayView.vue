@@ -23,15 +23,8 @@ const REFRESH_INTERVAL = 30_000 // 30 seconds
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 let clockTimer: ReturnType<typeof setInterval> | null = null
 
-const CATEGORY_ORDER = [
-  'cakes enteros',
-  'cakes porcion',
-  'pack de turrones',
-  'panetton',
-  'secos market',
-  'individual',
-  'panaderia',
-]
+// P4n: sin orden fijo de categorías; con la lista de Ricardo manda su orden, y si falla, alfabético.
+const CATEGORY_ORDER: string[] = []
 
 const groupedItems = computed(() => {
   // Lista maestra (P4a): grupos y orden de la lista de Ricardo; "Fuera de la lista" y Suministros al final.
