@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WholeCakeHint from '@/components/inventory/WholeCakeHint.vue'
+import { codeKey } from '@/utils/codeKey'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   inventoryService,
@@ -238,12 +239,12 @@ watch([categories, block], () => {
 
 // Lista maestra P1d: en Producto terminado no se ofrece lo desactivado en Ajustes (lo ya contado se sigue viendo y guardando).
 const inactiveCodes = computed(
-  () => new Set((catalog.value?.productMeta || []).filter(m => m.active === false).map(m => m.code.trim().toLowerCase())),
+  () => new Set((catalog.value?.productMeta || []).filter(m => m.active === false).map(m => codeKey(m.code))),
 )
 // Tortas enteras (pedido de Operaciones, 30/11/2026): en Producto terminado no se ofrecen; se cuentan como
 // porciones en su porción, que muestra el código de sus enteros (CAKP-012 +CAKE-013). La regla la calcula el
 // servidor (portionWholes / hiddenWholes); aquí no se recalcula. Lo ya contado se sigue viendo.
-const hiddenWholes = computed(() => new Set((catalog.value?.hiddenWholes || []).map(c => c.trim().toLowerCase())))
+const hiddenWholes = computed(() => new Set((catalog.value?.hiddenWholes || []).map(c => codeKey(c))))
 const wholesOf = (code: string) => (block.value === 'pt' ? catalog.value?.portionWholes?.[code] || [] : [])
 const codeLabel = (code: string) => {
   const ws = wholesOf(code)
@@ -255,7 +256,7 @@ const hintItems = computed(() =>
     : (currentBlock.value?.categories || []).flatMap(c => c.products).filter(p => wholesOf(p.code).length).map(p => ({ name: p.name, portions: wholesOf(p.code)[0]!.portions })),
 )
 const offered = (p: { code: string }) =>
-  block.value !== 'pt' || (!inactiveCodes.value.has(p.code.trim().toLowerCase()) && !hiddenWholes.value.has(p.code.trim().toLowerCase()))
+  block.value !== 'pt' || (!inactiveCodes.value.has(codeKey(p.code)) && !hiddenWholes.value.has(codeKey(p.code)))
 const productsInCategory = computed(
   () => (currentBlock.value?.categories.find(c => c.name === category.value)?.products || []).filter(offered),
 )

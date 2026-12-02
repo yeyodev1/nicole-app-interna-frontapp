@@ -229,7 +229,7 @@ class POSRestockService extends APIBase {
     return data.data || [];
   }
 
-  /** Lista maestra P3g: si la isla tiene encendido el interruptor, su configuración con la lista de Ricardo. */
+  /** Lista maestra P3g: si la empresa de la isla tiene lista, su configuración con la lista de Ricardo (`on: false` si no). */
   async getMasterConfig(branch: string): Promise<MasterConfig> {
     try {
       const { data } = await this.get<any>('pos/restock/master-config', undefined, { params: { branch } });

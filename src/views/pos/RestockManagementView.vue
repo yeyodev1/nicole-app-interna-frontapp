@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupByMaster } from '@/utils/groupByMaster';
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { posRestockService, type WeeklyObjectives, type MasterConfig, type MasterConfigProduct } from '@/services/pos-restock.service';
@@ -25,39 +26,39 @@ const { branchNames, load: loadBranches } = useBranches()
 const branch = ref('')
 const branchOptions = computed(() => branchNames.value.map(b => ({ value: b, label: b })));
 const products = ref<ProductConfig[]>([]);
-// Lista maestra (P3g): con el interruptor de la isla encendido, la tabla sigue la lista de Ricardo.
+// Lista maestra (P3g): si la empresa de la isla tiene lista, la tabla sigue la lista de Ricardo (groupByMaster,
+// el mismo del cierre).
 const master = ref<MasterConfig>({ on: false });
 
-interface MasterRow { cfg: ProductConfig; info: MasterConfigProduct }
-interface MasterGroup { name: string; kind: 'list' | 'outside' | 'supply'; rows: MasterRow[] }
-const masterGroups = computed<MasterGroup[]>(() => {
+interface MasterRow { cfg: ProductConfig; info: MasterConfigProduct; order: number }
+const masterGroups = computed(() => {
   const m = master.value;
   if (!m.on) return [];
   const byName = new Map(products.value.map(p => [p.productName, p]));
-  const groups: MasterGroup[] = [];
-  const groupFor = (name: string, kind: MasterGroup['kind']) => {
-    let g = groups.find(x => x.name === name && x.kind === kind);
-    if (!g) { g = { name, kind, rows: [] }; groups.push(g); }
-    return g;
-  };
+  const rows: MasterRow[] = [];
   const seen = new Set<string>();
-  for (const info of m.products) {
+  // El servidor ya manda los productos en el orden de la lista: ese orden es la posición.
+  m.products.forEach((info, order) => {
     const cfg = byName.get(info.productName);
-    if (!cfg) continue;
+    if (!cfg) return;
     seen.add(info.productName);
-    const kind = info.supply ? 'supply' : info.inList ? 'list' : 'outside';
-    groupFor(info.supply ? 'Suministros' : info.inList ? info.category : 'Fuera de la lista', kind).rows.push({ cfg, info });
-  }
+    rows.push({ cfg, info, order });
+  });
   // Lo que no vino en la respuesta de la lista (por ejemplo, recién agregado): al final, sin perderse.
   for (const cfg of products.value) {
     if (seen.has(cfg.productName)) continue;
-    groupFor(cfg.isGeneral ? 'Suministros' : 'Fuera de la lista', cfg.isGeneral ? 'supply' : 'outside').rows.push({
+    rows.push({
       cfg,
+      order: Number.MAX_SAFE_INTEGER,
       info: { productName: cfg.productName, code: null, name: cfg.productName, category: '', inList: false, supply: cfg.isGeneral, active: true },
     });
   }
-  const rank = (g: MasterGroup) => (g.kind === 'list' ? 0 : g.kind === 'outside' ? 1 : 2);
-  return groups.sort((a, b) => rank(a) - rank(b));
+  return groupByMaster(rows, r => ({
+    kind: r.info.supply ? 'supply' : r.info.inList ? 'list' : 'outside',
+    group: r.info.category,
+    position: r.order,
+    name: r.info.name,
+  })).map(g => ({ name: g.name, kind: g.kind, rows: g.items }));
 });
 const masterAvailable = computed(() => (master.value.on ? master.value.available : null));
 const isLoading = ref(false);
