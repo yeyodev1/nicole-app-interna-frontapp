@@ -47,31 +47,9 @@ export function useOrderExport() {
       // ── Colors ─────────────────────────────────────────────────────
       // Colores: formato común de la app (src/utils/excelTheme.ts)
 
-      // ── 1. Category mapping ─────────────────────────────────────────
-      const mapCategory = (productName: string, rawCategory?: string): string => {
-        if (rawCategory) {
-          const c = rawCategory.toUpperCase()
-          if (c.includes('ENTERO') || c.includes('TORTA'))   return 'TORTAS'
-          if (c.includes('PORCION') || c.includes('PORCIÓN')) return 'TORTAS PORCIÓN'
-          if (c.includes('INDIVIDUAL') || c.includes('JOYITA')) return 'JOYITAS'
-          if (c.includes('PANADER') || c.includes('BOLLERÍA') || c.includes('BOLLERIA')) return 'BOLLERÍA'
-          if (c.includes('GALLETA') || c.includes('COOKIE') || c.includes('GALLAT')) return 'GALLETERÍA'
-          if (c.includes('SIROPE') || c.includes('SYRUP'))   return 'SIROPES'
-          if (c.includes('VEGETAL') || c.includes('FRUTA'))  return 'VEGETALES'
-          if (c.includes('HELAD') || c.includes('GIANDUJA')) return 'HELADERÍA'
-        }
-        const n = productName.toUpperCase()
-        if (n.includes('TORTA') || n.includes('CAKE'))                         return 'TORTAS'
-        if (n.includes('PORCION') || n.includes('PORCIÓN'))                    return 'TORTAS PORCIÓN'
-        if (n.includes('JOYITA') || n.includes('MINI CAKE'))                   return 'JOYITAS'
-        if (n.includes('BRIOCHE') || n.includes('CROISSANT') || n.includes('ROLL') || n.includes('PAN SUIZO') || n.includes('PLUM')) return 'BOLLERÍA'
-        if (n.includes('COOKIE') || n.includes('GALLETA') || n.includes('BIZCOCHO') || n.includes('BROWNIE')) return 'GALLETERÍA'
-        if (n.includes('SIROPE') || n.includes('POLVO CHAI') || n.includes('MATCHA')) return 'SIROPES'
-        if (n.includes('FRUTILLA') || n.includes('ARANDANO') || n.includes('FRAMBUESA') || n.includes('VEGETAL')) return 'VEGETALES'
-        if (n.includes('HELADO') || n.includes('GIANDUJA') || n.includes('CRUMBLE') || n.includes('SALSA') || n.includes('MARSHMALLOW')) return 'HELADERÍA'
-        if (n.includes('MASA') || n.includes('ROAST') || n.includes('CAPRESSE') || n.includes('MEDITERRANEO')) return 'CASA MIA'
-        return 'OTROS'
-      }
+      // ── 1. Categoría de respaldo (P4n): sin categorías fijas; la de Contífico o "OTROS" ──
+      const mapCategory = (_productName: string, rawCategory?: string): string =>
+        (rawCategory || '').replace(/\.+$/, '').trim().toUpperCase() || 'OTROS'
 
       // ── 2. Determine destination key per order ──────────────────────
       const getDestInfo = (order: any): { dest: string; round: string; sortKey: number } => {
@@ -122,7 +100,7 @@ export function useOrderExport() {
         .map(([key, info]) => ({ key, ...info }))
 
       // ── 4. Group & sort products by category ────────────────────────
-      const CATEGORY_ORDER = ['TORTAS', 'TORTAS PORCIÓN', 'JOYITAS', 'BOLLERÍA', 'GALLETERÍA', 'SIROPES', 'VEGETALES', 'HELADERÍA', 'CASA MIA', 'OTROS']
+      const CATEGORY_ORDER: string[] = [] // P4n: sin orden fijo; alfabético con OTROS al final
       const grouped: Record<string, string[]> = {}
       Object.entries(pivot).forEach(([name, { category }]) => {
         if (!grouped[category]) grouped[category] = []
@@ -365,7 +343,7 @@ export function useOrderExport() {
         })
       })
 
-      const CAT_ORDER = ['TORTAS', 'CAKES ENTEROS', 'TORTAS ENTERAS', 'CAKES PORCION', 'TORTAS PORCIÓN', 'INDIVIDUAL', 'JOYITAS', 'PANADERIA', 'PANADERÍA', 'BOLLERÍA', 'TOSTADAS', 'GALLETERÍA', 'HELADERIA', 'HELADERÍA', 'VEGETALES', 'SIROPES']
+      const CAT_ORDER: string[] = [] // P4n: sin orden fijo; alfabético con OTROS al final
       const catRank = (c: string) => {
         if (c === 'OTROS') return 999
         const i = CAT_ORDER.indexOf(c)

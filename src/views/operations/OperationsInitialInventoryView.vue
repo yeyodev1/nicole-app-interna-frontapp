@@ -182,6 +182,7 @@ const fmtDate = (iso?: string) =>
 </template>
 
 <style scoped lang="scss">
+.inv-code { font-size: 0.72rem; color: #64748b; font-weight: 600; margin-left: 6px; }
 .inv-page {
   padding: 1.75rem 1.25rem 4rem;
   max-width: 1180px;
