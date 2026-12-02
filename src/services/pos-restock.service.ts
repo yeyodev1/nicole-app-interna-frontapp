@@ -26,6 +26,14 @@ export interface RestockItem {
   category?: 'Producción' | 'Bodega';
   /** Categoría del producto tal cual Contífico (null = suministro o sin categoría). */
   contificoCategory?: string | null;
+  /** Lista maestra (P3h), solo con la isla encendida: nombre, categoría y orden de la lista de Ricardo. */
+  code?: string | null;
+  masterName?: string;
+  masterCategory?: string;
+  masterCategoryIndex?: number;
+  masterPosition?: number;
+  masterInList?: boolean;
+  masterActive?: boolean;
   stockObjectiveTomorrow: number;
   stockObjectiveToday: number;
   lastEntry?: {
@@ -44,6 +52,8 @@ export interface DailyFormData {
   targetDate: string;
   items: RestockItem[];
   upcomingOrders?: any[];
+  /** Lista maestra (P3h): true = la isla usa la lista de Ricardo para mostrar y agrupar. */
+  master?: boolean;
 }
 
 /** Venta del día según Contífico (porciones vendidas por producto). */
@@ -143,6 +153,29 @@ export interface InitialInventory {
   suggestedFromClosing?: boolean
 }
 
+/** Configuración Stock con la lista maestra de Ricardo (P3g). `on: false` = la isla sigue como hoy. */
+export interface MasterConfigProduct {
+  productName: string; // nombre guardado (llave del cierre): no cambia
+  code: string | null;
+  name: string; // nombre de la lista de Ricardo (o de Contífico si está fuera de la lista)
+  category: string;
+  inList: boolean;
+  supply: boolean;
+  active: boolean;
+}
+export interface MasterConfigAvailable {
+  code: string;
+  name: string;
+  category: string;
+  categoryIndex: number;
+  position: number;
+  contificoId: string;
+  contificoName: string;
+}
+export type MasterConfig =
+  | { on: false }
+  | { on: true; company: string; categories: string[]; products: MasterConfigProduct[]; available: MasterConfigAvailable[] };
+
 class POSRestockService extends APIBase {
   /** Inventario inicial de una sucursal y día (si no existe, borrador sugerido). */
   async getInitialInventory(branch: string, date: string): Promise<InitialInventory> {
@@ -194,6 +227,16 @@ class POSRestockService extends APIBase {
   async getRestockConfiguration(branch: string): Promise<any[]> {
     const { data } = await this.get<any>('pos/restock/objectives', undefined, { params: { branch } });
     return data.data || [];
+  }
+
+  /** Lista maestra P3g: si la isla tiene encendido el interruptor, su configuración con la lista de Ricardo. */
+  async getMasterConfig(branch: string): Promise<MasterConfig> {
+    try {
+      const { data } = await this.get<any>('pos/restock/master-config', undefined, { params: { branch } });
+      return (data?.data as MasterConfig) || { on: false };
+    } catch {
+      return { on: false };
+    }
   }
 
   async upsertObjective(payload: any): Promise<void> {

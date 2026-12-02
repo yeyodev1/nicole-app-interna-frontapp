@@ -181,8 +181,28 @@ function renameCategory(ci: number, ev: Event) {
   cats[ci]!.name = name
 }
 
+// Borrar pide confirmación (Operaciones, 02/12/2026): un clic de más no puede sacar un producto de la lista.
+// En Producto terminado se ofrece Desactivar en vez de Borrar. El borrado se aplica al tocar "Guardar cambios".
+const pendingDelete = ref<{ kind: 'product' | 'category'; ci: number; pi: number; name: string; code: string } | null>(null)
+
 function removeCategory(ci: number) {
-  block.value!.categories.splice(ci, 1)
+  const c = block.value!.categories[ci]
+  if (!c) return
+  pendingDelete.value = { kind: 'category', ci, pi: -1, name: c.name, code: '' }
+}
+
+function confirmDelete() {
+  const d = pendingDelete.value
+  pendingDelete.value = null
+  if (!d || !block.value) return
+  if (d.kind === 'category') block.value.categories.splice(d.ci, 1)
+  else block.value.categories[d.ci]?.products.splice(d.pi, 1)
+}
+
+function deactivateInstead() {
+  const d = pendingDelete.value
+  pendingDelete.value = null
+  if (d?.kind === 'product' && isActive(d.code)) toggleActive(d.code)
 }
 
 function addProduct(ci: number) {
@@ -266,7 +286,9 @@ function renameProduct(ci: number, pi: number, field: 'name' | 'code', ev: Event
 }
 
 function removeProduct(ci: number, pi: number) {
-  block.value!.categories[ci]!.products.splice(pi, 1)
+  const p = block.value!.categories[ci]?.products[pi]
+  if (!p) return
+  pendingDelete.value = { kind: 'product', ci, pi, name: p.name, code: p.code }
 }
 
 function addUnit() {
@@ -326,6 +348,7 @@ onBeforeRouteLeave(() => {
 
 // ---- Revisar diferencias (lista maestra P1e, solo lectura) ----
 const view = ref<'productos' | 'diferencias'>('productos')
+
 const diffs = ref<CatalogDifferences | null>(null)
 const diffsLoading = ref(false)
 const diffsError = ref('')
@@ -648,11 +671,45 @@ onMounted(load)
         </button>
       </div>
     </template>
+    <!-- Confirmación al borrar (Operaciones, 02/12/2026) -->
+    <Teleport to="body">
+      <div v-if="pendingDelete" class="del-backdrop" @click.self="pendingDelete = null">
+        <div class="del-card" role="dialog" aria-modal="true" aria-labelledby="del-title">
+          <h3 id="del-title">{{ pendingDelete.kind === 'category' ? '¿Borrar la categoría?' : '¿Borrar el producto?' }}</h3>
+          <p v-if="pendingDelete.kind === 'category'">
+            ¿Seguro que quieres borrar la categoría <b>{{ pendingDelete.name }}</b>?
+          </p>
+          <template v-else>
+            <p>¿Seguro que quieres borrar <b>{{ pendingDelete.name }}</b> ({{ pendingDelete.code }}) de la lista?</p>
+            <p v-if="blockKey === 'pt' && isActive(pendingDelete.code)" class="del-hint">
+              Si solo dejó de producirse, mejor <b>desactívalo</b>: deja de salir en la tablet y en la toma, pero su historial se sigue viendo.
+            </p>
+          </template>
+          <p class="del-hint">El cambio se aplica al tocar <b>Guardar cambios</b>.</p>
+          <div class="del-actions">
+            <button class="btn sm ghost" @click="pendingDelete = null">Cancelar</button>
+            <button
+              v-if="pendingDelete.kind === 'product' && blockKey === 'pt' && isActive(pendingDelete.code)"
+              class="btn sm"
+              @click="deactivateInstead"
+            >Desactivar</button>
+            <button class="btn sm danger" @click="confirmDelete">Borrar</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style lang="scss" scoped>
 @use './inventory.scss';
+.del-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10000; }
+.del-card { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #fff; border-radius: 16px; max-width: 460px; width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .35); }
+.del-card h3 { margin: 0; font-size: 1.15rem; color: #1e293b; }
+.del-card p { margin: 0; color: #334155; }
+.del-hint { font-size: .88rem; color: #64748b !important; }
+.del-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.btn.danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 
 .ord {
   display: inline-flex;

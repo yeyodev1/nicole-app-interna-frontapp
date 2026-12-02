@@ -3,13 +3,14 @@ import { type PropType, computed, onMounted } from 'vue';
 import { useBranches } from '@/composables/useBranches';
 import type { RestockProduct } from '@/views/pos/composables/useRestockModal';
 import RestockConfig from './RestockConfig.vue';
-import type { WeeklyObjectives } from '@/services/pos-restock.service';
+import type { WeeklyObjectives, MasterConfigAvailable } from '@/services/pos-restock.service';
 
 const props = defineProps({
   isOpen: { type: Boolean, required: true },
   branch: { type: String, required: true },
   initialProduct: { type: Object as PropType<RestockProduct>, default: null },
-  initialObjectives: { type: Object as PropType<WeeklyObjectives>, default: null }
+  initialObjectives: { type: Object as PropType<WeeklyObjectives>, default: null },
+  masterProducts: { type: Array as PropType<MasterConfigAvailable[] | null>, default: null }
 });
 
 const emit = defineEmits(['close', 'success', 'update:branch', 'notify']);
@@ -55,6 +56,7 @@ const handleClose = () => {
             :branch="branch"
             :initial-product="initialProduct"
             :initial-objectives="initialObjectives"
+            :master-products="masterProducts"
             @success="handleSuccess"
             @close="handleClose"
           />
