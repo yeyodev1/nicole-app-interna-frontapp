@@ -9,7 +9,6 @@ import {
   type InventoryProductMeta,
   type CatalogDifferences,
   type CatalogDifference,
-  type MasterSwitchState,
 } from '@/services/inventory.service'
 
 /**
@@ -182,8 +181,28 @@ function renameCategory(ci: number, ev: Event) {
   cats[ci]!.name = name
 }
 
+// Borrar pide confirmación (Operaciones, 02/12/2026): un clic de más no puede sacar un producto de la lista.
+// En Producto terminado se ofrece Desactivar en vez de Borrar. El borrado se aplica al tocar "Guardar cambios".
+const pendingDelete = ref<{ kind: 'product' | 'category'; ci: number; pi: number; name: string; code: string } | null>(null)
+
 function removeCategory(ci: number) {
-  block.value!.categories.splice(ci, 1)
+  const c = block.value!.categories[ci]
+  if (!c) return
+  pendingDelete.value = { kind: 'category', ci, pi: -1, name: c.name, code: '' }
+}
+
+function confirmDelete() {
+  const d = pendingDelete.value
+  pendingDelete.value = null
+  if (!d || !block.value) return
+  if (d.kind === 'category') block.value.categories.splice(d.ci, 1)
+  else block.value.categories[d.ci]?.products.splice(d.pi, 1)
+}
+
+function deactivateInstead() {
+  const d = pendingDelete.value
+  pendingDelete.value = null
+  if (d?.kind === 'product' && isActive(d.code)) toggleActive(d.code)
 }
 
 function addProduct(ci: number) {
@@ -267,7 +286,9 @@ function renameProduct(ci: number, pi: number, field: 'name' | 'code', ev: Event
 }
 
 function removeProduct(ci: number, pi: number) {
-  block.value!.categories[ci]!.products.splice(pi, 1)
+  const p = block.value!.categories[ci]?.products[pi]
+  if (!p) return
+  pendingDelete.value = { kind: 'product', ci, pi, name: p.name, code: p.code }
 }
 
 function addUnit() {
@@ -326,38 +347,8 @@ onBeforeRouteLeave(() => {
 })
 
 // ---- Revisar diferencias (lista maestra P1e, solo lectura) ----
-const view = ref<'productos' | 'diferencias' | 'islas'>('productos')
+const view = ref<'productos' | 'diferencias'>('productos')
 
-// ---- Lista en las islas (lista maestra P3h): interruptor por isla ----
-const islands = ref<MasterSwitchState | null>(null)
-const islandsLoading = ref(false)
-const islandsError = ref('')
-const switching = ref('')
-async function loadIslands() {
-  islandsLoading.value = true
-  islandsError.value = ''
-  try {
-    islands.value = await inventoryService.getMasterSwitch(company.value)
-  } catch (e: any) {
-    islandsError.value = e?.message || 'No se pudo leer el estado de las islas.'
-  } finally {
-    islandsLoading.value = false
-  }
-}
-async function toggleIsland(branch: string, on: boolean) {
-  switching.value = branch
-  islandsError.value = ''
-  try {
-    islands.value = await inventoryService.setMasterSwitch({ company: company.value, branch, on })
-  } catch (e: any) {
-    islandsError.value = e?.message || 'No se pudo cambiar la isla.'
-  } finally {
-    switching.value = ''
-  }
-}
-const fmtWhen = (iso: string) => new Date(iso).toLocaleString('es-EC', { dateStyle: 'short', timeStyle: 'short' })
-watch(view, v => { if (v === 'islas') loadIslands() })
-watch(company, () => { islands.value = null; if (view.value === 'islas') loadIslands() })
 const diffs = ref<CatalogDifferences | null>(null)
 const diffsLoading = ref(false)
 const diffsError = ref('')
@@ -433,51 +424,9 @@ onMounted(load)
       <button :class="{ sel: view === 'diferencias' }" @click="view = 'diferencias'">
         Revisar diferencias<span v-if="diffs?.pending.length" class="dcount">{{ diffs.pending.length }}</span>
       </button>
-      <button :class="{ sel: view === 'islas' }" @click="view = 'islas'">Lista en las islas</button>
     </div>
 
-    <section v-if="view === 'islas'" class="panel">
-      <h2>Lista en las islas · Producto terminado</h2>
-      <p class="sub" style="margin: 0">
-        Con la isla encendida, su <b>Configuración Stock</b> y su <b>Cierre de Producción</b> muestran los productos con el
-        nombre, el código y el orden de tu lista. Lo que la isla tiene y no está en la lista sale en "Fuera de la lista":
-        no se borra nada y los nombres guardados no cambian. Para encender una isla, <b>Revisar diferencias</b> debe estar
-        en cero para ella. Enciende una isla al empezar el día, revísala al día siguiente y después la otra.
-        Si algo no cuadra, apágala: la isla vuelve a como estaba.
-      </p>
-      <div v-if="islandsLoading" class="muted">Cargando…</div>
-      <p v-if="islandsError" class="error">{{ islandsError }}</p>
-      <template v-if="islands">
-        <div v-if="!islands.islands.length" class="muted">Esta empresa no tiene islas activas.</div>
-        <div v-else class="tbl-wrap">
-          <table>
-            <thead><tr><th>Isla</th><th>Estado</th><th></th></tr></thead>
-            <tbody>
-              <tr v-for="i in islands.islands" :key="i.branch">
-                <td><b>{{ i.branch }}</b></td>
-                <td><span class="pill" :class="i.on ? 'closed' : 'locked'">{{ i.on ? 'Usa la lista' : 'Como antes' }}</span></td>
-                <td>
-                  <button v-if="!i.on" class="btn sm" :disabled="switching === i.branch" @click="toggleIsland(i.branch, true)">
-                    {{ switching === i.branch ? 'Revisando…' : 'Encender' }}
-                  </button>
-                  <button v-else class="btn sm ghost" :disabled="switching === i.branch" @click="toggleIsland(i.branch, false)">Apagar</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <details v-if="islands.history.length">
-          <summary>Historial</summary>
-          <ul class="marked">
-            <li v-for="(h, n) in islands.history" :key="n">
-              {{ fmtWhen(h.at) }} · {{ h.branch }} · {{ h.on ? 'encendida' : 'apagada' }} <span class="muted">por {{ h.by }}</span>
-            </li>
-          </ul>
-        </details>
-      </template>
-    </section>
-
-    <section v-else-if="view === 'diferencias'" class="panel">
+    <section v-if="view === 'diferencias'" class="panel">
       <h2>Revisar diferencias · Producto terminado</h2>
       <p class="sub" style="margin: 0">
         Productos que las islas tienen configurados como Producción (sin suministros) o que se vendieron en los últimos
@@ -722,11 +671,45 @@ onMounted(load)
         </button>
       </div>
     </template>
+    <!-- Confirmación al borrar (Operaciones, 02/12/2026) -->
+    <Teleport to="body">
+      <div v-if="pendingDelete" class="del-backdrop" @click.self="pendingDelete = null">
+        <div class="del-card" role="dialog" aria-modal="true" aria-labelledby="del-title">
+          <h3 id="del-title">{{ pendingDelete.kind === 'category' ? '¿Borrar la categoría?' : '¿Borrar el producto?' }}</h3>
+          <p v-if="pendingDelete.kind === 'category'">
+            ¿Seguro que quieres borrar la categoría <b>{{ pendingDelete.name }}</b>?
+          </p>
+          <template v-else>
+            <p>¿Seguro que quieres borrar <b>{{ pendingDelete.name }}</b> ({{ pendingDelete.code }}) de la lista?</p>
+            <p v-if="blockKey === 'pt' && isActive(pendingDelete.code)" class="del-hint">
+              Si solo dejó de producirse, mejor <b>desactívalo</b>: deja de salir en la tablet y en la toma, pero su historial se sigue viendo.
+            </p>
+          </template>
+          <p class="del-hint">El cambio se aplica al tocar <b>Guardar cambios</b>.</p>
+          <div class="del-actions">
+            <button class="btn sm ghost" @click="pendingDelete = null">Cancelar</button>
+            <button
+              v-if="pendingDelete.kind === 'product' && blockKey === 'pt' && isActive(pendingDelete.code)"
+              class="btn sm"
+              @click="deactivateInstead"
+            >Desactivar</button>
+            <button class="btn sm danger" @click="confirmDelete">Borrar</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <style lang="scss" scoped>
 @use './inventory.scss';
+.del-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10000; }
+.del-card { background: #fff; border-radius: 16px; max-width: 460px; width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .35); }
+.del-card h3 { margin: 0; font-size: 1.15rem; color: #1e293b; }
+.del-card p { margin: 0; color: #334155; }
+.del-hint { font-size: .88rem; color: #64748b !important; }
+.del-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.btn.danger { background: #b91c1c; color: #fff; border-color: #b91c1c; }
 
 .ord {
   display: inline-flex;

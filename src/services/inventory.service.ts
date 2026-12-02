@@ -178,28 +178,9 @@ export interface InventoryMovementNote {
   updatedAt: string
 }
 
-/** Interruptor de la lista maestra por isla (P3c/P3h). */
-export interface MasterSwitchState {
-  company: InventoryCompany
-  islands: Array<{ branch: string; on: boolean }>
-  history: Array<{ branch: string; on: boolean; by: string; at: string }>
-}
-
 class InventoryService extends APIBase {
   async getCatalog(company: InventoryCompany): Promise<InventoryCatalog> {
     const { data } = await this.get<any>(`inventory/catalog?company=${company}`)
-    return data.data
-  }
-
-  /** Islas con la lista maestra encendida. */
-  async getMasterSwitch(company: InventoryCompany): Promise<MasterSwitchState> {
-    const { data } = await this.get<any>(`inventory/master-switch?company=${company}`, undefined, { timeout: 60000 })
-    return data.data
-  }
-
-  /** Enciende o apaga la lista maestra en una isla (encender exige "Revisar diferencias" en cero para esa isla). */
-  async setMasterSwitch(payload: { company: InventoryCompany; branch: string; on: boolean }): Promise<MasterSwitchState> {
-    const { data } = await this.put<any>('inventory/master-switch', payload)
     return data.data
   }
 
