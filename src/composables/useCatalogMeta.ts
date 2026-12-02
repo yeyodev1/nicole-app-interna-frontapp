@@ -1,13 +1,13 @@
 import { ref, type Ref } from 'vue'
+import { codeKey } from '@/utils/codeKey'
 import type { InventoryCatalog, InventoryProductMeta } from '@/services/inventory.service'
 
 /**
  * Fichas aparte de Producto terminado en Ajustes (lista maestra P1c): activo, "es entero" y rendimiento.
  * Se guardan por código (ck) y se mandan con el catálogo al guardar.
  */
-/** Llave por código (mismo criterio de siempre en Ajustes). */
-export const ck = (code: string) => code.trim().toLowerCase()
-const codeKey = ck
+/** Llave por código: la compartida (utils/codeKey). */
+export const ck = codeKey
 
 export type CatalogMeta = { active: boolean; whole: boolean; portions: number | null; portionCode: string }
 
