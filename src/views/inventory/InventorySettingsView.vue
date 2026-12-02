@@ -704,7 +704,7 @@ onMounted(load)
 <style lang="scss" scoped>
 @use './inventory.scss';
 .del-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 10000; }
-.del-card { background: #fff; border-radius: 16px; max-width: 460px; width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .35); }
+.del-card { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #fff; border-radius: 16px; max-width: 460px; width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .35); }
 .del-card h3 { margin: 0; font-size: 1.15rem; color: #1e293b; }
 .del-card p { margin: 0; color: #334155; }
 .del-hint { font-size: .88rem; color: #64748b !important; }
