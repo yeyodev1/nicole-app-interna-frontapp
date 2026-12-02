@@ -11,6 +11,7 @@ const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,
 const filteredLosses = computed(() =>
   allLosses.value.filter(l => !search.value
     || norm(l.productName).includes(norm(search.value))
+    || norm((l as any).masterName || '').includes(norm(search.value))
     || norm(l.reason || '').includes(norm(search.value))
     || norm((l as any).categoria || '').includes(norm(search.value)))
 );
@@ -76,8 +77,8 @@ const byBranch = computed(() => {
           <li v-for="(l, i) in g.losses" :key="i">
             <span class="qty">{{ l.quantity }}×</span>
             <span class="pname">
-              {{ l.productName }}
-              <span v-if="(l as any).categoria" class="cat-chip">{{ (l as any).categoria }}</span>
+              {{ (l as any).masterName || l.productName }}
+              <span v-if="(l as any).masterCategory || (l as any).categoria" class="cat-chip">{{ (l as any).masterCategory || (l as any).categoria }}</span>
             </span>
             <span class="reason">{{ l.reason }}</span>
             <span class="cat">{{ CATEGORY_LABEL[l.category] || l.category }}</span>

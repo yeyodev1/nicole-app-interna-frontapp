@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import { useOperationsReport, diferenciasSeparadas, facturadoDe, type OpsProduct } from './composables/useOperationsReport';
+import { useOperationsReport, diferenciasSeparadas, facturadoDe, gruposMaestros, type OpsProduct } from './composables/useOperationsReport';
 import { useOperationsExport } from './composables/useOperationsExport';
 import OperationsShell from './components/OperationsShell.vue';
 import { useAnomalyNotes } from './composables/useAnomalyNotes';
@@ -29,7 +29,9 @@ const filteredBranches = computed(() =>
     diferencias: diferenciasSeparadas(b.products), // antes del filtro del buscador
     products: b.products.filter(p => !search.value
       || norm(p.name).includes(norm(search.value))
-      || norm(p.categoria || '').includes(norm(search.value))),
+      || norm(p.masterName || '').includes(norm(search.value))
+      || norm(p.codigo || '').includes(norm(search.value))
+      || norm(p.masterCategory || p.categoria || '').includes(norm(search.value))),
   }))
 );
 
@@ -57,6 +59,10 @@ const ordenados = <T extends { categoria: string | null; codigo?: string | null 
     if (ra !== rb) return ra - rb;
     return ra < CATEGORIAS_PRIMERO.length ? (a.codigo || '~').localeCompare(b.codigo || '~') : 0;
   });
+
+// Lista maestra (P4b): con `master`, grupos y orden de la lista de Ricardo (sin suministros); si no, como antes.
+const gruposDe = (b: { master?: boolean; products: OpsProduct[] }) =>
+  b.master ? gruposMaestros(b.products) : [{ key: 'todos', label: '', items: ordenados(b.products) }];
 
 const handleExport = () =>
   exportDay(date.value === dateTo.value ? date.value : `${date.value}_a_${dateTo.value}`, branches.value, notes.value);
@@ -123,10 +129,13 @@ const handleExport = () =>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in ordenados(b.products)" :key="p.name" :class="{ issue: (p.descuadre ?? 0) !== 0 && !p.motivosIncompleto?.length }">
+            <template v-for="g in gruposDe(b)" :key="g.key">
+            <tr v-if="g.label" class="grp-row"><td colspan="10">{{ g.label }} <span class="grp-count">{{ g.items.length }}</span></td></tr>
+            <tr v-for="p in g.items" :key="p.name" :class="{ issue: (p.descuadre ?? 0) !== 0 && !p.motivosIncompleto?.length }">
               <td class="t-left pname">
-                {{ p.name }}
-                <span v-if="p.categoria" class="cat-chip">{{ p.categoria }}</span>
+                {{ p.masterName || p.name }}
+                <span v-if="p.masterName && p.codigo" class="cat-chip code">{{ p.codigo }}</span>
+                <span v-else-if="p.categoria" class="cat-chip">{{ p.categoria }}</span>
                 <span v-if="p.codigo === null && p.vendido !== null" class="cat-chip nocode">Sin código Contífico</span>
               </td>
               <td class="f-in">{{ p.inicial ?? '—' }}</td>
@@ -156,6 +165,7 @@ const handleExport = () =>
                 />
               </td>
             </tr>
+            </template>
             <tr v-if="b.products.length === 0">
               <td colspan="10" class="empty-row">{{ search ? `Nada con «${search}»` : 'Sin movimientos' }}</td>
             </tr>
@@ -173,6 +183,20 @@ const handleExport = () =>
 </template>
 
 <style lang="scss" scoped>
+/* Lista maestra (P4b): grupos de la lista de Ricardo */
+.grp-row td {
+  background: #f5f3ff;
+  color: #5b21b6;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+}
+.grp-count { margin-left: 6px; opacity: 0.7; }
+.cat-chip.code { background: #f1f5f9; color: #475569; }
+
 .toolbar {
   display: flex;
   justify-content: space-between;
