@@ -61,6 +61,9 @@ export interface InventoryCatalog {
   productMeta?: InventoryProductMeta[]
   /** Tortas enteras → su porción. En la toma no se ofrecen enteros: se cuentan como porciones. */
   wholeLinks?: Array<{ whole: string; portion: string; portions: number }>
+  /** Calculado en el servidor con la regla única: enteros de cada porción y enteros que no se ofrecen. */
+  portionWholes?: Record<string, Array<{ whole: string; portions: number }>>
+  hiddenWholes?: string[]
 }
 
 export interface InventoryCountItem {

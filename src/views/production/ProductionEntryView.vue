@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { portionsText } from '@/utils/wholeCake'
+import WholeCakeHint from '@/components/inventory/WholeCakeHint.vue'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import {
   productionEntryService,
@@ -47,7 +47,7 @@ const codeLabel = (code: string) => {
   const p = catalog.value.find(x => x.code === code)
   return p?.whole ? `${code} (+${p.whole})` : code
 }
-const portionHint = computed(() => portionsText(catalog.value.filter(p => p.whole).map(p => ({ name: p.name, portions: p.portions || 0 }))))
+const hintItems = computed(() => catalog.value.filter(p => p.whole).map(p => ({ name: p.name, portions: p.portions || 0 })))
 const totalUnits = computed(() => items.value.reduce((s, i) => s + i.quantity, 0))
 const canContinue = computed(() => !!operatorId.value && !!photo.value)
 const canSend = computed(() => !!area.value && items.value.length > 0 && !sending.value)
@@ -362,7 +362,7 @@ onBeforeUnmount(stopCamera)
             </div>
             <button class="btn" :disabled="!productCode" @click="addProduct">＋ Agregar</button>
           </div>
-          <p v-if="portionHint" class="porc-hint">{{ portionHint }}</p>
+          <WholeCakeHint :items="hintItems" />
         </div>
 
         <div class="field">
@@ -405,7 +405,6 @@ onBeforeUnmount(stopCamera)
 </template>
 
 <style lang="scss" scoped>
-.porc-hint { margin: 6px 0 0; font-size: .8rem; color: #6d28d9; background: #f3e8ff; border-radius: 8px; padding: 6px 10px; }
 $violet: #7c3aed;
 $violet-soft: #f3e8ff;
 $line: #e8ecf2;
