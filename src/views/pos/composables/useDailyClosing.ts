@@ -1,3 +1,4 @@
+import { groupByMaster, OUTSIDE_GROUP } from '@/utils/groupByMaster';
 import { ref, computed, type Ref } from 'vue';
 import { posRestockService, type DailyFormData, type DailySales, type DetailedLoss, type NotaCreditoCajera } from '@/services/pos-restock.service';
 
@@ -177,30 +178,23 @@ export function useDailyClosing(branch: Ref<string>, closingDate?: Ref<string>) 
           || norm(i.masterName || "").includes(q) || norm(i.code || "").includes(q))
       : formItems.value;
 
-    // Lista maestra (P3h): grupos y orden de la lista de Ricardo; "Fuera de la lista" y Suministros al final.
+    // Lista maestra (P3h): grupos y orden de la lista de Ricardo (groupByMaster, el mismo de Configuración
+    // Stock); "Fuera de la lista" y Suministros al final.
     if (formData.value?.master) {
-      const mgroups = new Map<string, ClosingGroup & { rank: number }>();
-      for (const item of filtered) {
-        const inMaster = !item.isGeneral && item.masterCategory !== undefined;
-        const label = item.isGeneral ? 'Suministros' : (item.masterCategory || 'Fuera de la lista');
-        const key = norm(label);
-        let group = mgroups.get(key);
-        if (!group) {
-          const rank = item.isGeneral ? 1e9 + 1 : inMaster ? (item.masterCategoryIndex ?? 1e9) : 1e9;
-          const icon = item.isGeneral ? 'fa-box-open' : label === 'Fuera de la lista' ? 'fa-circle-question' : 'fa-tag';
-          group = { key, label, icon, items: [], pedidos: 0, rank };
-          mgroups.set(key, group);
-        }
-        group.items.push(item);
-        if (getFinalPedido(item) > 0) group.pedidos++;
-      }
-      const pos = (i: RestockItemData) => i.masterPosition ?? Number.MAX_SAFE_INTEGER;
-      return Array.from(mgroups.values())
-        .sort((a, b) => a.rank - b.rank)
-        .map(({ rank: _rank, ...g }) => ({
-          ...g,
-          items: [...g.items].sort((a, b) => pos(a) - pos(b) || (a.masterName || a.productName).localeCompare(b.masterName || b.productName)),
-        }));
+      const ICON = { list: 'fa-tag', outside: 'fa-circle-question', supply: 'fa-box-open' } as const;
+      return groupByMaster(filtered, (item) => ({
+        kind: item.isGeneral ? 'supply' : item.masterCategory && item.masterCategory !== OUTSIDE_GROUP ? 'list' : 'outside',
+        group: item.masterCategory || '',
+        categoryIndex: item.masterCategoryIndex,
+        position: item.masterPosition,
+        name: item.masterName || item.productName,
+      })).map((g) => ({
+        key: norm(g.name),
+        label: g.name,
+        icon: ICON[g.kind],
+        items: g.items,
+        pedidos: g.items.filter((i) => getFinalPedido(i) > 0).length,
+      }));
     }
 
     // Secciones con la categoría tal cual Contífico; los suministros manuales
