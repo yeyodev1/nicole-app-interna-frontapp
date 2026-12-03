@@ -19,6 +19,7 @@ const router = createRouter({
             if (user?.role === 'OPERATIONS_MANAGER') return { name: 'operations-report' }
             if (user?.role === 'SUPPLY_CHAIN_MANAGER') return { name: 'providers-list' }
             if (user?.role === 'WAREHOUSE_RECEIVER') return { name: 'bodega-mes' }
+            if (user?.role === 'COLLABORATOR') return { name: 'collaboration' }
             if (user?.role === 'superadmin') return { name: 'superadmin-dashboard' }
             return { name: 'create-order' }
           } catch (e) {
@@ -424,6 +425,13 @@ const router = createRouter({
       meta: { requiresAuth: true, role: 'SALES_MANAGER', title: 'Puntos de Venta' }
     },
     {
+      // Panel de la colaboración Panettone de Autor × Michela Pincay (rol COLLABORATOR, solo lectura).
+      path: '/admin/colaboracion',
+      name: 'collaboration',
+      component: () => import('../views/collaboration/CollaborationView.vue'),
+      meta: { requiresAuth: true, title: 'Panel de ventas · Panettone de Autor' }
+    },
+    {
       path: '/admin/dashboard',
       name: 'superadmin-dashboard',
       component: () => import('../views/admin/SuperAdminDashboard.vue'),
@@ -471,6 +479,7 @@ router.beforeEach((to, from, next) => {
     else if (role === 'OPERATIONS_MANAGER') next({ name: 'operations-report' })
     else if (role === 'SUPPLY_CHAIN_MANAGER') next({ name: 'providers-list' })
     else if (role === 'WAREHOUSE_RECEIVER') next({ name: 'bodega-mes' })
+    else if (role === 'COLLABORATOR') next({ name: 'collaboration' })
     else if (role === 'superadmin') next({ name: 'superadmin-dashboard' })
     else next({ name: 'create-order' })
     return
@@ -478,6 +487,16 @@ router.beforeEach((to, from, next) => {
 
   // 3. Role-Based Access Control logic
   if (isAuthenticated) {
+    // Colaboradora (Michela): solo su panel. El panel es solo de ella y de Dirección.
+    if (role === 'COLLABORATOR' && to.name !== 'collaboration') {
+      next({ name: 'collaboration' })
+      return
+    }
+    if (to.name === 'collaboration' && !['COLLABORATOR', 'admin', 'superadmin'].includes(role)) {
+      next('/')
+      return
+    }
+
     // Superadmin guard - Priority
     if (role === 'superadmin') {
       if (!to.path.startsWith('/admin') && !to.path.startsWith('/reports') && !to.path.startsWith('/settings')) {
