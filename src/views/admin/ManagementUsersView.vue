@@ -51,7 +51,8 @@ const ALL_ROLES = [
   { value: 'production', label: 'Producción' },
   { value: 'RetailManager', label: 'Gerente Retail' },
   { value: 'SUPPLY_CHAIN_MANAGER', label: 'Gerente Logística' },
-  { value: 'WAREHOUSE_RECEIVER', label: 'Receptor de Bodega' }
+  { value: 'WAREHOUSE_RECEIVER', label: 'Receptor de Bodega' },
+  { value: 'COLLABORATOR', label: 'Colaboradora (panel de ventas)' }
 ]
 
 const contificoSourceOptions = [
